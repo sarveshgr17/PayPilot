@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example
+
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm
+server/data/uploads/

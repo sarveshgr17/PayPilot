@@ -1,0 +1,68 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+/**
+ * Resolve the repository root from server/src/config (or server/dist/config)
+ * so workspace commands work regardless of process.cwd().
+ */
+export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
+export const CLIENT_DIST_DIR = path.join(REPO_ROOT, 'client', 'dist');
+
+const rootEnvPath = path.join(REPO_ROOT, '.env');
+if (existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath, quiet: true });
+}
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  DATABASE_PATH: z.string().min(1).default('./server/data/app.db'),
+  UPLOAD_DIR: z.string().min(1).default('./server/data/uploads'),
+  GEMINI_MODEL: z.string().min(1).default('gemini-3.8-flash'),
+  GEMINI_FALLBACK_MODEL: z.string().min(1).default('gemini-3.6-flash'),
+  GEMINI_API_KEY: z.string().optional(),
+  DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((val) => val === 'true'),
+  ADMIN_RESET_SECRET: z.string().optional(),
+});
+
+export interface AppEnv {
+  nodeEnv: 'development' | 'production' | 'test';
+  port: number;
+  databasePath: string;
+  uploadDir: string;
+  geminiModel: string;
+  geminiFallbackModel: string;
+  geminiApiKey: string | undefined;
+  demoMode: boolean;
+  adminResetSecret: string | undefined;
+}
+
+function resolveFromRepoRoot(target: string): string {
+  if (target === ':memory:' || path.isAbsolute(target)) {
+    return target;
+  }
+  return path.resolve(REPO_ROOT, target);
+}
+
+/**
+ * Parse and normalize environment variables into typed runtime configuration.
+ */
+export function loadEnv(rawEnv: NodeJS.ProcessEnv = process.env): AppEnv {
+  const parsed = EnvSchema.parse(rawEnv);
+  return {
+    nodeEnv: parsed.NODE_ENV,
+    port: parsed.PORT,
+    databasePath: resolveFromRepoRoot(parsed.DATABASE_PATH),
+    uploadDir: resolveFromRepoRoot(parsed.UPLOAD_DIR),
+    geminiModel: parsed.GEMINI_MODEL,
+    geminiFallbackModel: parsed.GEMINI_FALLBACK_MODEL,
+    geminiApiKey: parsed.GEMINI_API_KEY,
+    demoMode: parsed.DEMO_MODE,
+    adminResetSecret: parsed.ADMIN_RESET_SECRET,
+  };
+}
