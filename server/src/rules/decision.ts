@@ -1,11 +1,15 @@
-import type {
-  BilledLine,
-  Decision,
-  DecisionReason,
-  DecisionTier,
-  PoMatchResult,
-  RuleResult,
-  VendorMatchResult,
+import {
+  isRuleSkipped,
+  type BilledLine,
+  type Decision,
+  type DecisionReason,
+  type DecisionTier,
+  type PoMatchOutcome,
+  type PoMatchResult,
+  type RuleResult,
+  type RuleSeverity,
+  type VendorMatchOutcome,
+  type VendorMatchResult,
 } from '@paypilot/shared';
 
 export const SIGNAL_RISK_WEIGHTS: Readonly<Record<string, number>> = {
@@ -96,9 +100,78 @@ const RULE_SIGNAL_MAP: Readonly<Record<string, RuleSignalMapping>> = {
   },
 };
 
-function isRuleSkipped(rule: RuleResult): boolean {
-  return rule.evidence?.skipped === true;
+interface OutcomeSignalSpec {
+  signal_id: string;
+  tier: DecisionTier;
+  severity: RuleSeverity;
+  defaultSummary: string;
 }
+
+const VENDOR_OUTCOME_SIGNALS: Readonly<Partial<Record<VendorMatchOutcome, OutcomeSignalSpec>>> = {
+  blocked: {
+    signal_id: 'vendor_blocked',
+    tier: 1,
+    severity: 'critical',
+    defaultSummary: 'Matched blocked vendor',
+  },
+  lookalike: {
+    signal_id: 'vendor_lookalike',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'Potential lookalike vendor detected',
+  },
+  ambiguous: {
+    signal_id: 'vendor_ambiguous',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'Vendor match is ambiguous',
+  },
+  unknown: {
+    signal_id: 'vendor_unknown',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'Unknown vendor',
+  },
+};
+
+const PO_OUTCOME_SIGNALS: Readonly<Partial<Record<PoMatchOutcome, OutcomeSignalSpec>>> = {
+  missing: {
+    signal_id: 'po_missing',
+    tier: 2,
+    severity: 'high',
+    defaultSummary: 'PO reference missing',
+  },
+  not_found: {
+    signal_id: 'po_not_found',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'PO reference not found',
+  },
+  closed: {
+    signal_id: 'po_closed',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'PO is closed',
+  },
+  expired: {
+    signal_id: 'po_expired',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'PO is expired',
+  },
+  multiple_references: {
+    signal_id: 'po_multiple_references',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'Multiple PO references found',
+  },
+  belongs_to_other_vendor: {
+    signal_id: 'po_wrong_vendor',
+    tier: 3,
+    severity: 'high',
+    defaultSummary: 'PO belongs to a different vendor',
+  },
+};
 
 /**
  * Pure risk score computation (0-100 capped; informational only).
@@ -157,96 +230,29 @@ export function decideOutcome(params: {
 }): DecisionOutcome {
   const reasons: DecisionReason[] = [];
 
-  // Vendor-check signals
-  switch (params.vendorMatch.outcome) {
-    case 'blocked':
-      reasons.push({
-        signal_id: 'vendor_blocked',
-        tier: 1,
-        severity: 'critical',
-        summary: params.vendorMatch.notes[0] ?? 'Matched blocked vendor',
-      });
-      break;
-    case 'lookalike':
-      reasons.push({
-        signal_id: 'vendor_lookalike',
-        tier: 3,
-        severity: 'high',
-        summary: params.vendorMatch.notes[0] ?? 'Potential lookalike vendor detected',
-      });
-      break;
-    case 'ambiguous':
-      reasons.push({
-        signal_id: 'vendor_ambiguous',
-        tier: 3,
-        severity: 'high',
-        summary: params.vendorMatch.notes[0] ?? 'Vendor match is ambiguous',
-      });
-      break;
-    case 'unknown':
-      reasons.push({
-        signal_id: 'vendor_unknown',
-        tier: 3,
-        severity: 'high',
-        summary: params.vendorMatch.notes[0] ?? 'Unknown vendor',
-      });
-      break;
-    default:
-      break;
-  }
+  // Vendor-check and PO-match signals
+  const outcomeLookups: ReadonlyArray<{
+    spec: OutcomeSignalSpec | undefined;
+    notes: ReadonlyArray<string>;
+  }> = [
+    {
+      spec: VENDOR_OUTCOME_SIGNALS[params.vendorMatch.outcome],
+      notes: params.vendorMatch.notes,
+    },
+    {
+      spec: PO_OUTCOME_SIGNALS[params.poMatch.outcome],
+      notes: params.poMatch.notes,
+    },
+  ];
 
-  // PO-match signals
-  switch (params.poMatch.outcome) {
-    case 'missing':
-      reasons.push({
-        signal_id: 'po_missing',
-        tier: 2,
-        severity: 'high',
-        summary: params.poMatch.notes[0] ?? 'PO reference missing',
-      });
-      break;
-    case 'not_found':
-      reasons.push({
-        signal_id: 'po_not_found',
-        tier: 3,
-        severity: 'high',
-        summary: params.poMatch.notes[0] ?? 'PO reference not found',
-      });
-      break;
-    case 'closed':
-      reasons.push({
-        signal_id: 'po_closed',
-        tier: 3,
-        severity: 'high',
-        summary: params.poMatch.notes[0] ?? 'PO is closed',
-      });
-      break;
-    case 'expired':
-      reasons.push({
-        signal_id: 'po_expired',
-        tier: 3,
-        severity: 'high',
-        summary: params.poMatch.notes[0] ?? 'PO is expired',
-      });
-      break;
-    case 'multiple_references':
-      reasons.push({
-        signal_id: 'po_multiple_references',
-        tier: 3,
-        severity: 'high',
-        summary: params.poMatch.notes[0] ?? 'Multiple PO references found',
-      });
-      break;
-    case 'belongs_to_other_vendor':
-      reasons.push({
-        signal_id: 'po_wrong_vendor',
-        tier: 3,
-        severity: 'high',
-        summary: params.poMatch.notes[0] ?? 'PO belongs to a different vendor',
-      });
-      break;
-    default:
-      break;
+  for (const { spec, notes } of outcomeLookups) {
+    if (!spec) continue;
+    reasons.push({
+      signal_id: spec.signal_id,
+      tier: spec.tier,
+      severity: spec.severity,
+      summary: notes[0] ?? spec.defaultSummary,
+    });
   }
 
   // Rule signals (skipping upstream-skipped warnings so they add 0 risk points)

@@ -92,7 +92,7 @@ export const SCENARIO_8_FAKE_VENDOR_NAME = 'Horison Semicon Supply Inc';
 export const SCENARIO_8_DUMMY_TAX_ID = '51-8299999';
 
 /**
- * Build all 10 canonical test-pack invoice specs directly from Phase 1 seed records.
+ * Build all 10 canonical test-pack invoice specs directly from seed records.
  */
 export function buildTestPackSpecs(): InvoiceSpec[] {
   const v1 = requireVendor('VND-001');

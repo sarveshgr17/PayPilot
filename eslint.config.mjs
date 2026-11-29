@@ -23,7 +23,7 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
-      'no-console': 'off',
+      'no-console': ['error', { allow: ['info', 'warn', 'error'] }],
     },
   },
   {

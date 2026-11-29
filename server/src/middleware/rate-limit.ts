@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { sendApiError } from '../routes/api-error.js';
 
 export interface RateLimitRuleOptions {
   /** Maximum requests allowed within `windowMs` per direct socket IP address. */
@@ -9,16 +10,6 @@ export interface RateLimitRuleOptions {
   nowMs?: () => number;
   /** Human-readable error message returned on HTTP 429. */
   message?: string;
-}
-
-export interface RateLimiterDependencies {
-  sendError: (
-    res: Response,
-    status: number,
-    code: string,
-    message: string,
-    details?: unknown,
-  ) => void;
 }
 
 export const DEFAULT_RUN_CREATE_RATE_LIMIT = {
@@ -50,7 +41,6 @@ export function extractDirectSocketIp(req: Request): string {
 export function createIpRateLimiter(
   rule: Required<Pick<RateLimitRuleOptions, 'maxRequests' | 'windowMs'>> &
     Omit<RateLimitRuleOptions, 'maxRequests' | 'windowMs'>,
-  deps: RateLimiterDependencies,
 ): RequestHandler {
   const hitsByIp = new Map<string, number[]>();
   const nowFn = rule.nowMs ?? (() => Date.now());
@@ -85,7 +75,7 @@ export function createIpRateLimiter(
       const retryAfterSeconds = Math.max(1, Math.ceil((oldestHit + windowMs - now) / 1000));
       hitsByIp.set(clientIp, recentHits);
       res.setHeader('Retry-After', String(retryAfterSeconds));
-      deps.sendError(res, 429, 'RATE_LIMIT_EXCEEDED', baseMessage, {
+      sendApiError(res, 429, 'RATE_LIMIT_EXCEEDED', baseMessage, {
         retry_after_seconds: retryAfterSeconds,
         limit: maxRequests,
         window_ms: windowMs,

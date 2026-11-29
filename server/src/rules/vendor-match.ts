@@ -192,7 +192,7 @@ export function matchVendor(
     });
   }
 
-  // Below/equal probable threshold: compare against approved vendors (spec.md lines 127-128)
+  // Below/equal probable threshold: compare against approved vendors only (per spec.md)
   const approvedScored = scoredAll.filter(
     (entry) => entry.vendor.status === 'approved',
   );

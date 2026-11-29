@@ -72,7 +72,7 @@ function sortTokens(normalized: string): string {
 }
 
 /**
- * Token-aware normalized Levenshtein similarity (reused by Phase 3 vendor_check).
+ * Token-aware normalized Levenshtein similarity used by vendor_check.
  *
  * Exact formula:
  *   tokenAwareLevenshteinSimilarity(a, b) = max(

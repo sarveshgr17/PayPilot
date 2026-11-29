@@ -15,7 +15,7 @@ export interface DecisionStageResult {
 }
 
 /**
- * Stage 7 (decision): apply Phase 3 decision table & risk score and persist run outcome + billed_lines.
+ * Stage 7 (decision): apply the decision table & risk score and persist run outcome + billed_lines.
  */
 export function runDecisionStage(
   db: SqliteDb,

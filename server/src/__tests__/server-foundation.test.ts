@@ -14,6 +14,9 @@ import { createApp } from '../app.js';
 import { loadEnv } from '../config/env.js';
 import { ensureDirectoryExists, openDatabase, type SqliteDb } from '../db/connection.js';
 import { checkDatabaseReadHealth, verifyDatabaseStartup } from '../db/health.js';
+import { runMigrations } from '../db/migrations.js';
+import { PipelineEventBus } from '../pipeline/event-bus.js';
+import { PipelineQueue } from '../pipeline/queue.js';
 import { SSE_HEARTBEAT_INTERVAL_MS } from '../routes/smoke-sse.js';
 
 interface RunningServer {
@@ -40,7 +43,7 @@ function listenOnLocalhost(app: ReturnType<typeof createApp>): Promise<RunningSe
   });
 }
 
-describe('Phase 0 foundation', () => {
+describe('Server foundation, health check, and smoke SSE', () => {
   const tempDirs: string[] = [];
   const dbs: SqliteDb[] = [];
   const servers: RunningServer[] = [];
@@ -111,10 +114,20 @@ describe('Phase 0 foundation', () => {
     expect(existsSync(dbPath)).toBe(true);
     expect(existsSync(uploadDir)).toBe(true);
 
+    runMigrations(db);
+
     const readHealth = checkDatabaseReadHealth(db);
     expect(readHealth).toEqual({ ok: true, wal: true });
 
-    const app = createApp(db, env, { clientDistDir: distDir });
+    const app = createApp(
+      {
+        db,
+        env,
+        pipelineQueue: new PipelineQueue(() => Promise.resolve()),
+        eventBus: new PipelineEventBus(),
+      },
+      { clientDistDir: distDir },
+    );
     const srv = await listenOnLocalhost(app);
     servers.push(srv);
 
@@ -160,11 +173,20 @@ describe('Phase 0 foundation', () => {
     const db = openDatabase(env.databasePath);
     dbs.push(db);
     verifyDatabaseStartup(db, env.uploadDir);
+    runMigrations(db);
 
-    const app = createApp(db, env, {
-      clientDistDir: path.join(tempDir, 'no-client-dist'),
-      smokeSseOptions: { heartbeatIntervalMs: 30 },
-    });
+    const app = createApp(
+      {
+        db,
+        env,
+        pipelineQueue: new PipelineQueue(() => Promise.resolve()),
+        eventBus: new PipelineEventBus(),
+      },
+      {
+        clientDistDir: path.join(tempDir, 'no-client-dist'),
+        smokeSseOptions: { heartbeatIntervalMs: 30 },
+      },
+    );
     const srv = await listenOnLocalhost(app);
     servers.push(srv);
 

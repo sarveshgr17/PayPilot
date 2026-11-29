@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
-import { Router, type Response } from 'express';
+import { Router } from 'express';
 import { DemoResetResponseSchema } from '@paypilot/shared';
 import { REPO_ROOT, type AppEnv } from '../config/env.js';
 import type { SqliteDb } from '../db/connection.js';
@@ -12,6 +12,7 @@ import {
 } from '../middleware/rate-limit.js';
 import type { PipelineQueue } from '../pipeline/queue.js';
 import { purgeOrphanedUploadParts, purgeUploadedFiles } from '../services/intake-files.js';
+import { sendApiError } from './api-error.js';
 
 export interface DemoRouterOptions {
   db: SqliteDb;
@@ -19,13 +20,6 @@ export interface DemoRouterOptions {
   queue: PipelineQueue;
   seedRunsPath?: string;
   demoResetRateLimit?: RateLimitRuleOptions;
-  sendError: (
-    res: Response,
-    status: number,
-    code: string,
-    message: string,
-    details?: unknown,
-  ) => void;
 }
 
 function sha256Bytes(value: string): Buffer {
@@ -48,29 +42,26 @@ function isAuthorizedResetBearer(
 }
 
 export function createDemoRouter(options: DemoRouterOptions): Router {
-  const { db, env, queue, sendError } = options;
+  const { db, env, queue } = options;
   const seedRunsPath =
     options.seedRunsPath ?? path.join(REPO_ROOT, 'server', 'data', 'seed_runs.json');
   const router = Router();
-  const demoResetRateLimiter = createIpRateLimiter(
-    {
-      maxRequests:
-        options.demoResetRateLimit?.maxRequests ?? DEFAULT_DEMO_RESET_RATE_LIMIT.maxRequests,
-      windowMs:
-        options.demoResetRateLimit?.windowMs ?? DEFAULT_DEMO_RESET_RATE_LIMIT.windowMs,
-      nowMs: options.demoResetRateLimit?.nowMs,
-      message:
-        options.demoResetRateLimit?.message ??
-        'Too many demo reset requests from this IP address; please wait before resetting again',
-    },
-    { sendError },
-  );
+  const demoResetRateLimiter = createIpRateLimiter({
+    maxRequests:
+      options.demoResetRateLimit?.maxRequests ?? DEFAULT_DEMO_RESET_RATE_LIMIT.maxRequests,
+    windowMs:
+      options.demoResetRateLimit?.windowMs ?? DEFAULT_DEMO_RESET_RATE_LIMIT.windowMs,
+    nowMs: options.demoResetRateLimit?.nowMs,
+    message:
+      options.demoResetRateLimit?.message ??
+      'Too many demo reset requests from this IP address; please wait before resetting again',
+  });
 
   router.post('/demo/reset', demoResetRateLimiter, (req, res) => {
     if (!env.demoMode) {
       const configuredSecret = env.adminResetSecret?.trim() ?? '';
       if (configuredSecret.length === 0) {
-        sendError(
+        sendApiError(
           res,
           403,
           'RESET_FORBIDDEN',
@@ -80,7 +71,7 @@ export function createDemoRouter(options: DemoRouterOptions): Router {
       }
 
       if (!isAuthorizedResetBearer(req.header('authorization'), configuredSecret)) {
-        sendError(
+        sendApiError(
           res,
           401,
           'UNAUTHORIZED',
@@ -91,7 +82,7 @@ export function createDemoRouter(options: DemoRouterOptions): Router {
     }
 
     if (queue.hasPendingOrActive()) {
-      sendError(
+      sendApiError(
         res,
         409,
         'RUN_IN_PROGRESS',

@@ -1,3 +1,4 @@
+import { isRuleSkipped } from '@paypilot/shared';
 import type { AppEnv } from '../config/env.js';
 import {
   buildExplanationPrompt,
@@ -82,7 +83,7 @@ export function buildFallbackExplanation(
     sentences.push(`Vendor matched a blocked supplier (${ctx.vendor_match.notes[0] ?? 'vendor_blocked'}).`);
   }
 
-  if (taxIdRule && taxIdRule.status !== 'pass' && taxIdRule.evidence?.skipped !== true) {
+  if (taxIdRule && taxIdRule.status !== 'pass' && !isRuleSkipped(taxIdRule)) {
     sentences.push(`Tax ID validation (${taxIdRule.id}: ${taxIdRule.status}): ${taxIdRule.detail}.`);
   }
 
@@ -126,7 +127,7 @@ export function buildFallbackExplanation(
     sentences.push(
       `Invoice amount (${formatCentsUsd(invTotal)}) exceeds PO total (${formatCentsUsd(poTotal)}) by ${formatCentsUsd(overage)} (amount_vs_po).`,
     );
-  } else if (amtRule?.status === 'warn' && amtRule.evidence?.skipped !== true) {
+  } else if (amtRule?.status === 'warn' && !isRuleSkipped(amtRule)) {
     sentences.push(`Variance notice (amount_vs_po): ${amtRule.detail}.`);
   }
 
@@ -141,7 +142,7 @@ export function buildFallbackExplanation(
     (r) =>
       !alreadyCoveredIds.has(r.id) &&
       r.status !== 'pass' &&
-      r.evidence?.skipped !== true &&
+      !isRuleSkipped(r) &&
       (r.status === 'fail' || r.id === 'duplicate_detection'),
   );
   for (const rule of extraFindings) {
@@ -204,9 +205,9 @@ export async function generateRunExplanation(
       fallbackReason: null,
     };
   } catch (primaryErr) {
-    const classified = classifyGeminiError(primaryErr, options.retry?.nowMs);
+    const classified = classifyGeminiError(primaryErr);
     if (classified.retryableFallback) {
-      const delayMs = computeGeminiRetryDelayMs(classified, 0, options.retry);
+      const delayMs = computeGeminiRetryDelayMs(0, options.retry);
       await waitRetryDelay(delayMs, options.retry?.sleep);
       const sameModelRetry = env.geminiFallbackModel === env.geminiModel;
 
@@ -219,7 +220,7 @@ export async function generateRunExplanation(
           fallbackReason: null,
         };
       } catch (secondErr) {
-        const secondClassified = classifyGeminiError(secondErr, options.retry?.nowMs);
+        const secondClassified = classifyGeminiError(secondErr);
         const failureLabel = sameModelRetry ? 'delayed retry failed' : 'fallback failed';
         return {
           explanation: buildFallbackExplanation(ctx),

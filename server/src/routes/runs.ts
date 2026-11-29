@@ -41,6 +41,7 @@ import {
   sanitizeDisplayFilename,
   UploadRejectedError,
 } from '../services/intake-files.js';
+import { sendApiError } from './api-error.js';
 import { SSE_HEARTBEAT_INTERVAL_MS } from './smoke-sse.js';
 
 export interface RunsRouterOptions {
@@ -51,13 +52,6 @@ export interface RunsRouterOptions {
   testInvoicesDir?: string;
   heartbeatIntervalMs?: number;
   createRunRateLimit?: RateLimitRuleOptions;
-  sendError: (
-    res: Response,
-    status: number,
-    code: string,
-    message: string,
-    details?: unknown,
-  ) => void;
 }
 
 function writeSseEvent(res: Response, event: SseRunEvent): void {
@@ -86,7 +80,7 @@ function normalizeDateToFilter(dateTo: string | undefined): string | undefined {
 }
 
 export function createRunsRouter(options: RunsRouterOptions): Router {
-  const { db, env, queue, eventBus, sendError } = options;
+  const { db, env, queue, eventBus } = options;
   const testInvoicesDir = options.testInvoicesDir ?? DEFAULT_TEST_INVOICES_DIR;
   const heartbeatIntervalMs =
     options.heartbeatIntervalMs ?? SSE_HEARTBEAT_INTERVAL_MS;
@@ -97,19 +91,16 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
     getMaxUploadSizeMb: () => getAllSettings(db).max_upload_size_mb,
   });
 
-  const createRunRateLimiter = createIpRateLimiter(
-    {
-      maxRequests:
-        options.createRunRateLimit?.maxRequests ?? DEFAULT_RUN_CREATE_RATE_LIMIT.maxRequests,
-      windowMs:
-        options.createRunRateLimit?.windowMs ?? DEFAULT_RUN_CREATE_RATE_LIMIT.windowMs,
-      nowMs: options.createRunRateLimit?.nowMs,
-      message:
-        options.createRunRateLimit?.message ??
-        'Too many invoice run submissions from this IP address; please wait before submitting more',
-    },
-    { sendError },
-  );
+  const createRunRateLimiter = createIpRateLimiter({
+    maxRequests:
+      options.createRunRateLimit?.maxRequests ?? DEFAULT_RUN_CREATE_RATE_LIMIT.maxRequests,
+    windowMs:
+      options.createRunRateLimit?.windowMs ?? DEFAULT_RUN_CREATE_RATE_LIMIT.windowMs,
+    nowMs: options.createRunRateLimit?.nowMs,
+    message:
+      options.createRunRateLimit?.message ??
+      'Too many invoice run submissions from this IP address; please wait before submitting more',
+  });
 
   const handleMultipartOrJson = (
     req: Request,
@@ -172,7 +163,7 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
 
       const bodyParsed = CreateSampleRunRequestSchema.safeParse(req.body);
       if (!bodyParsed.success) {
-        sendError(
+        sendApiError(
           res,
           400,
           'INVALID_REQUEST',
@@ -184,7 +175,7 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
 
       const sampleMatch = resolveSampleEntry(bodyParsed.data.sample, testInvoicesDir);
       if (!sampleMatch) {
-        sendError(
+        sendApiError(
           res,
           404,
           'SAMPLE_NOT_FOUND',
@@ -214,7 +205,7 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
   router.get('/runs', (req, res) => {
     const parsedQuery = ListRunsQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
-      sendError(
+      sendApiError(
         res,
         400,
         'INVALID_QUERY',
@@ -244,7 +235,7 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
     const runId = req.params.id ?? '';
     const detail = getRunDetailById(db, runId);
     if (!detail) {
-      sendError(res, 404, 'RUN_NOT_FOUND', `Run "${runId}" was not found`);
+      sendApiError(res, 404, 'RUN_NOT_FOUND', `Run "${runId}" was not found`);
       return;
     }
 
@@ -256,7 +247,7 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
     const runId = req.params.id ?? '';
     const initialRun = getRunById(db, runId);
     if (!initialRun) {
-      sendError(res, 404, 'RUN_NOT_FOUND', `Run "${runId}" was not found`);
+      sendApiError(res, 404, 'RUN_NOT_FOUND', `Run "${runId}" was not found`);
       return;
     }
 
@@ -348,7 +339,7 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
     const runId = req.params.id ?? '';
     const run = getRunById(db, runId);
     if (!run) {
-      sendError(res, 404, 'RUN_NOT_FOUND', `Run "${runId}" was not found`);
+      sendApiError(res, 404, 'RUN_NOT_FOUND', `Run "${runId}" was not found`);
       return;
     }
 
@@ -361,10 +352,10 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
     } catch (err) {
       if (err instanceof IntakeError) {
         if (err.code === 'PDF_NOT_FOUND') {
-          sendError(res, 404, 'FILE_NOT_FOUND', 'Invoice PDF file is unavailable on disk');
+          sendApiError(res, 404, 'FILE_NOT_FOUND', 'Invoice PDF file is unavailable on disk');
           return;
         }
-        sendError(res, 403, 'FORBIDDEN_FILE_PATH', 'Invoice PDF path is not permitted');
+        sendApiError(res, 403, 'FORBIDDEN_FILE_PATH', 'Invoice PDF path is not permitted');
         return;
       }
       next(err);
@@ -373,7 +364,7 @@ export function createRunsRouter(options: RunsRouterOptions): Router {
 
     const header = readLeadingBytes(resolvedPath, 5);
     if (header.toString('ascii') !== '%PDF-') {
-      sendError(res, 400, 'INVALID_PDF', 'Stored file is not a valid PDF document');
+      sendApiError(res, 400, 'INVALID_PDF', 'Stored file is not a valid PDF document');
       return;
     }
 

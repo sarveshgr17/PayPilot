@@ -174,7 +174,7 @@ export function evalInvoiceConsistency(ctx: RuleEvaluationContext): RuleResult {
 
 /**
  * Rule 4: line_items_sum
- * Per spec.md line 149 & Phase 3 clarification:
+ * Per spec.md:
  * - Missing line items or subtotal_cents === null -> warn (cannot verify).
  * - Otherwise verify |sum(line_items.amount_cents) - subtotal_cents| <= tax_rounding_tolerance_cents.
  * - If no separate tax is stated and sum(line_items.amount_cents) matches total_cents within tolerance

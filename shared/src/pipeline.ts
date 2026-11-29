@@ -16,7 +16,7 @@ export const RunStatusSchema = z.enum([
 
 export const RunOriginSchema = z.enum(['upload', 'sample', 'seed']);
 
-export const StageNameSchema = z.enum([
+export const PIPELINE_STAGES = [
   'intake',
   'extraction',
   'normalisation',
@@ -25,7 +25,9 @@ export const StageNameSchema = z.enum([
   'rules',
   'decision',
   'explanation',
-]);
+] as const;
+
+export const StageNameSchema = z.enum(PIPELINE_STAGES);
 
 export const StageStatusSchema = z.enum([
   'running',
@@ -100,7 +102,7 @@ export const SseRunEventSchema = z.object({
 export type Decision = z.infer<typeof DecisionSchema>;
 export type RunStatus = z.infer<typeof RunStatusSchema>;
 export type RunOrigin = z.infer<typeof RunOriginSchema>;
-export type StageName = z.infer<typeof StageNameSchema>;
+export type StageName = (typeof PIPELINE_STAGES)[number];
 export type StageStatus = z.infer<typeof StageStatusSchema>;
 export type RuleStatus = z.infer<typeof RuleStatusSchema>;
 export type RuleSeverity = z.infer<typeof RuleSeveritySchema>;
@@ -111,3 +113,10 @@ export type BilledLine = z.infer<typeof BilledLineSchema>;
 export type StageOutput = z.infer<typeof StageOutputSchema>;
 export type SseRunEventType = z.infer<typeof SseRunEventTypeSchema>;
 export type SseRunEvent = z.infer<typeof SseRunEventSchema>;
+
+/**
+ * Determine whether a deterministic rule result was skipped due to an upstream missing/failed prerequisite.
+ */
+export function isRuleSkipped(rule: Pick<RuleResult, 'evidence'>): boolean {
+  return rule.evidence?.skipped === true;
+}

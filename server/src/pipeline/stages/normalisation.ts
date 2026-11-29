@@ -7,7 +7,7 @@ export interface NormalisationStageResult {
 }
 
 /**
- * Stage 3 (normalisation): delegate deterministically to Phase 3 normaliseInvoice.
+ * Stage 3 (normalisation): delegate deterministically to normaliseInvoice.
  */
 export function runNormalisationStage(
   extracted: ExtractedInvoice,

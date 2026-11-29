@@ -1,13 +1,9 @@
 import { useState } from 'react';
-import type { RuleResult } from '@paypilot/shared';
+import { isRuleSkipped, type RuleResult } from '@paypilot/shared';
 import { RuleStatusBadge } from '../common/DecisionBadge';
 
 interface RulesChecklistCardProps {
   rules: ReadonlyArray<RuleResult> | null;
-}
-
-function isRuleSkipped(rule: RuleResult): boolean {
-  return rule.evidence?.skipped === true;
 }
 
 function getSortBucket(rule: RuleResult): number {

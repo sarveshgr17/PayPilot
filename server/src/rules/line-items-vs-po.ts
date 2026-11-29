@@ -11,7 +11,7 @@ function tokenize(normDesc: string): Set<string> {
 }
 
 /**
- * Token Jaccard similarity in [0, 1] per spec.md line 163.
+ * Token Jaccard similarity in [0, 1] per spec.md.
  */
 export function tokenJaccardSimilarity(aNorm: string, bNorm: string): number {
   const setA = tokenize(aNorm);

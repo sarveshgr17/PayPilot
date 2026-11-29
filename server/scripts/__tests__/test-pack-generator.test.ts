@@ -36,7 +36,7 @@ async function extractPdfText(buffer: Buffer): Promise<string> {
   }
 }
 
-describe('Phase 2 invoice test pack & vendor similarity', () => {
+describe('Invoice test pack generator and vendor similarity', () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {

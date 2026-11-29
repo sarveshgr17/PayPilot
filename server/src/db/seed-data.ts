@@ -101,7 +101,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
 
-  // Disjoint history vendors (for Phase 4 pre-warmed seed runs)
+  // Disjoint history vendors for pre-warmed seed runs
   {
     id: 'VND-101',
     name: 'Meridian Janitorial Partners Inc',
@@ -362,7 +362,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
     created_at: SEED_CREATED_AT,
   },
 
-  // Disjoint history POs (for Phase 4 pre-warmed seed runs)
+  // Disjoint history POs for pre-warmed seed runs
   {
     id: 'PO-2026-2001',
     vendor_id: 'VND-101',

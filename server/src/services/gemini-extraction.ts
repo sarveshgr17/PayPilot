@@ -203,7 +203,7 @@ export async function extractInvoiceWithGemini(
       throw new ExtractionError(primaryErr.message, 'EXTRACTION_VALIDATION_FAILED');
     }
 
-    const classified = classifyGeminiError(primaryErr, options.retry?.nowMs);
+    const classified = classifyGeminiError(primaryErr);
     if (!classified.retryableFallback) {
       throw new ExtractionError(
         `Gemini extraction failed (${env.geminiModel}): ${classified.safeMessage}`,
@@ -211,7 +211,7 @@ export async function extractInvoiceWithGemini(
       );
     }
 
-    const delayMs = computeGeminiRetryDelayMs(classified, 0, options.retry);
+    const delayMs = computeGeminiRetryDelayMs(0, options.retry);
     await waitRetryDelay(delayMs, options.retry?.sleep);
 
     const sameModelRetry = env.geminiFallbackModel === env.geminiModel;
@@ -232,7 +232,7 @@ export async function extractInvoiceWithGemini(
       if (secondErr instanceof SchemaValidationFailure) {
         throw new ExtractionError(secondErr.message, 'EXTRACTION_VALIDATION_FAILED');
       }
-      const secondClassified = classifyGeminiError(secondErr, options.retry?.nowMs);
+      const secondClassified = classifyGeminiError(secondErr);
       if (sameModelRetry) {
         throw new ExtractionError(
           `Gemini extraction failed on ${env.geminiModel} after delayed retry (${classified.safeMessage}; retry: ${secondClassified.safeMessage})`,

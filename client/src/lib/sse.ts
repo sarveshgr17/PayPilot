@@ -1,4 +1,5 @@
 import {
+  PIPELINE_STAGES,
   SseRunEventSchema,
   type Decision,
   type SseRunEvent,
@@ -7,16 +8,7 @@ import {
   type StageStatus,
 } from '@paypilot/shared';
 
-export const PIPELINE_STAGES: ReadonlyArray<StageName> = [
-  'intake',
-  'extraction',
-  'normalisation',
-  'vendor_check',
-  'po_match',
-  'rules',
-  'decision',
-  'explanation',
-];
+export { PIPELINE_STAGES };
 
 export type UiStageStatus = 'pending' | StageStatus;
 

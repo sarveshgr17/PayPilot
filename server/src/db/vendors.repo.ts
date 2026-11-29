@@ -29,9 +29,6 @@ export function listVendors(db: SqliteDb): Vendor[] {
   return rows.map(mapVendorRow);
 }
 
-/**
- * Look up a single vendor by ID.
- */
 export function getVendorById(db: SqliteDb, id: string): Vendor | null {
   const row = db
     .prepare('SELECT id, name, normalized_name, aliases, tax_id, status, created_at FROM vendors WHERE id = ?')
@@ -39,9 +36,6 @@ export function getVendorById(db: SqliteDb, id: string): Vendor | null {
   return row ? mapVendorRow(row) : null;
 }
 
-/**
- * Insert a vendor record if its ID does not yet exist.
- */
 export function insertVendorIfAbsent(db: SqliteDb, vendor: Vendor): boolean {
   const validated = VendorSchema.parse(vendor);
   const info = db

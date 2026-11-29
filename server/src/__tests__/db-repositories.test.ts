@@ -92,7 +92,7 @@ function createSampleNormalisedInvoice(extracted: ExtractedInvoice): NormalisedI
   };
 }
 
-describe('Phase 1 database, repositories, and seed data', () => {
+describe('Database migrations, repositories, and seed data', () => {
   const tempDirs: string[] = [];
   const dbs: SqliteDb[] = [];
 
@@ -947,5 +947,47 @@ describe('Phase 1 database, repositories, and seed data', () => {
     expect(getRunById(db, 'seed-ok-1')).toBeNull();
     expect(listStageLogsByRunId(db, 'seed-ok-1')).toHaveLength(0);
     expect(getAllSettings(db).tolerance_bps).toBe(375);
+  });
+
+  it('escapes %, _, and \\ literally in SQLite LIKE vendor and search filters', () => {
+    const { db } = createIsolatedDb();
+    runMigrations(db);
+    seedReferenceData(db);
+
+    createRun(db, {
+      id: 'run-wildcard-match',
+      origin: 'upload',
+      file_name: '100%_final\\inv.pdf',
+      file_path: 'uploads/100%_final\\inv.pdf',
+      settings_snapshot: DEFAULT_SETTINGS,
+      created_at: '2026-11-28T11:00:00.000Z',
+    });
+    updateRun(db, 'run-wildcard-match', {
+      vendor_name_norm: 'northstar_100% supply',
+      invoice_number_norm: 'INV_50%',
+      po_id: 'PO-2026-1001',
+    });
+
+    createRun(db, {
+      id: 'run-ordinary',
+      origin: 'upload',
+      file_name: 'ordinary.pdf',
+      file_path: 'uploads/ordinary.pdf',
+      settings_snapshot: DEFAULT_SETTINGS,
+      created_at: '2026-11-28T11:01:00.000Z',
+    });
+    updateRun(db, 'run-ordinary', {
+      vendor_name_norm: 'ordinary vendor',
+      invoice_number_norm: 'INV999',
+      po_id: 'PO-2026-1002',
+    });
+
+    // Searching '%' or '_' should match only literal wildcard entries, not every row
+    expect(listRuns(db, { search: '100%' }).items.map((r) => r.id)).toEqual(['run-wildcard-match']);
+    expect(listRuns(db, { search: 'inv_50%' }).items.map((r) => r.id)).toEqual(['run-wildcard-match']);
+    expect(listRuns(db, { search: '\\inv' }).items.map((r) => r.id)).toEqual(['run-wildcard-match']);
+    expect(listRuns(db, { search: '____' }).items).toHaveLength(0);
+    expect(listRuns(db, { vendor: '100%' }).items.map((r) => r.id)).toEqual(['run-wildcard-match']);
+    expect(listRuns(db, { vendor: '____' }).items).toHaveLength(0);
   });
 });

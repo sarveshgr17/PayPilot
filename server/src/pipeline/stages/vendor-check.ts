@@ -13,7 +13,7 @@ export interface VendorCheckStageResult {
 }
 
 /**
- * Stage 4 (vendor_check): match normalised vendor against registered vendors via Phase 3 helper.
+ * Stage 4 (vendor_check): match normalised vendor against registered vendors via matchVendor.
  */
 export function runVendorCheckStage(
   db: SqliteDb,

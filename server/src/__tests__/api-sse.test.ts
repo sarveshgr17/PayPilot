@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -28,7 +29,7 @@ import {
   VendorsListResponseSchema,
   type SseRunEvent,
 } from '@paypilot/shared';
-import { createApp } from '../app.js';
+import { createApp, type CreateAppOptions } from '../app.js';
 import { loadEnv, REPO_ROOT, type AppEnv } from '../config/env.js';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
 import { runMigrations } from '../db/migrations.js';
@@ -36,8 +37,13 @@ import { createRun, getRunById, updateRun } from '../db/runs.repo.js';
 import { DEFAULT_SETTINGS } from '../db/seed-data.js';
 import { seedReferenceData } from '../db/seed.js';
 import { upsertSettings } from '../db/settings.repo.js';
-import { STAGE_ORDER } from '../pipeline/event-bus.js';
+import { startServer } from '../index.js';
+import { PipelineEventBus, STAGE_ORDER } from '../pipeline/event-bus.js';
+import { PipelineQueue } from '../pipeline/queue.js';
+import { recoverInterruptedRuns } from '../pipeline/recovery.js';
+import { executePipelineRun } from '../pipeline/runner.js';
 import type { GeminiTextClient } from '../services/gemini-client.js';
+import { purgeOrphanedUploadParts } from '../services/intake-files.js';
 
 const FIXED_AS_OF = '2026-11-28';
 
@@ -103,7 +109,7 @@ async function readRunSseUntilDone(url: string): Promise<{
   };
 }
 
-describe('Phase 4 Express API, SSE, file security, reset auth, and 10-PDF E2E integration', () => {
+describe('Express API, SSE, file security, upload cleanup, and rate limiting', () => {
   const tempDirs: string[] = [];
   const dbs: SqliteDb[] = [];
   const servers: RunningServer[] = [];
@@ -132,6 +138,35 @@ describe('Phase 4 Express API, SSE, file security, reset auth, and 10-PDF E2E in
     runMigrations(db);
     seedReferenceData(db);
     return { tempDir, uploadDir, env, db };
+  }
+
+  function createWiredApp(
+    db: SqliteDb,
+    env: AppEnv,
+    config: {
+      geminiClient?: GeminiTextClient;
+      asOf?: string;
+      appOptions?: CreateAppOptions;
+      runBootRecovery?: boolean;
+    } = {},
+  ) {
+    const eventBus = new PipelineEventBus();
+    const pipelineQueue = new PipelineQueue((runId) =>
+      executePipelineRun(db, runId, {
+        env,
+        eventBus,
+        geminiClient: config.geminiClient,
+        asOf: config.asOf,
+      }),
+    );
+    if (config.runBootRecovery) {
+      recoverInterruptedRuns(db, pipelineQueue);
+    }
+    const app = createApp(
+      { db, env, pipelineQueue, eventBus },
+      config.appOptions,
+    );
+    return { app, pipelineQueue, eventBus };
   }
 
   afterEach(async () => {
@@ -179,10 +214,10 @@ describe('Phase 4 Express API, SSE, file security, reset auth, and 10-PDF E2E in
     };
 
     const { env, db } = createEnvAndDb();
-    const app = createApp(db, env, {
+    const { app } = createWiredApp(db, env, {
       geminiClient: mockGeminiClient,
       asOf: FIXED_AS_OF,
-      sseHeartbeatIntervalMs: 12,
+      appOptions: { sseHeartbeatIntervalMs: 12 },
     });
     const srv = await listenOnLocalhost(app);
     servers.push(srv);
@@ -321,7 +356,10 @@ describe('Phase 4 Express API, SSE, file security, reset auth, and 10-PDF E2E in
       },
     };
 
-    const app = createApp(db, env, { geminiClient: mockClient, asOf: FIXED_AS_OF });
+    const { app } = createWiredApp(db, env, {
+      geminiClient: mockClient,
+      asOf: FIXED_AS_OF,
+    });
     const srv = await listenOnLocalhost(app);
     servers.push(srv);
 
@@ -461,10 +499,11 @@ describe('Phase 4 Express API, SSE, file security, reset auth, and 10-PDF E2E in
       settings_snapshot: DEFAULT_SETTINGS,
     });
 
-    const app = createApp(db, env, {
+    const { app } = createWiredApp(db, env, {
       geminiClient: slowMock,
       asOf: FIXED_AS_OF,
-      sseHeartbeatIntervalMs: 15,
+      appOptions: { sseHeartbeatIntervalMs: 15 },
+      runBootRecovery: true,
     });
     const srv = await listenOnLocalhost(app);
     servers.push(srv);
@@ -543,7 +582,7 @@ describe('Phase 4 Express API, SSE, file security, reset auth, and 10-PDF E2E in
 
     // Fails closed with 403 when DEMO_MODE=false and ADMIN_RESET_SECRET is unset
     const noSecretCtx = createEnvAndDb({ DEMO_MODE: 'false', ADMIN_RESET_SECRET: '' });
-    const appNoSecret = createApp(noSecretCtx.db, noSecretCtx.env);
+    const { app: appNoSecret } = createWiredApp(noSecretCtx.db, noSecretCtx.env);
     const srvNoSecret = await listenOnLocalhost(appNoSecret);
     servers.push(srvNoSecret);
     const forbiddenReset = await fetch(`${srvNoSecret.baseUrl}/api/demo/reset`, {
@@ -558,5 +597,153 @@ describe('Phase 4 Express API, SSE, file security, reset auth, and 10-PDF E2E in
       file_path: path.join(noSecretCtx.uploadDir, 'a.pdf'),
       settings_snapshot: DEFAULT_SETTINGS,
     }).id, { status: 'failed' });
+  });
+
+  it('cleans up aborted partial upload .part files and sweeps orphaned .upload-*.part on boot & reset without deleting finalized PDFs', async () => {
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-p6-boot-'));
+    tempDirs.push(tempDir);
+    const uploadDir = path.join(tempDir, 'uploads');
+    mkdirSync(uploadDir, { recursive: true });
+    const dbPath = path.join(tempDir, 'app.db');
+    const orphanedPart = path.join(uploadDir, '.upload-orphan-123.part');
+    const finalizedPdf = path.join(uploadDir, 'existing-run-final.pdf');
+    writeFileSync(orphanedPart, 'partial upload bytes');
+    writeFileSync(finalizedPdf, '%PDF-1.4\n%%EOF\n');
+
+    // Composition-root boot deletes .upload-*.part while preserving finalized PDFs
+    const srv = await startServer({
+      rawEnv: {
+        DATABASE_PATH: dbPath,
+        UPLOAD_DIR: uploadDir,
+        DEMO_MODE: 'true',
+        GEMINI_API_KEY: 'test-key-never-leak',
+        NODE_ENV: 'test',
+      },
+      host: '127.0.0.1',
+      port: 0,
+    });
+    servers.push(srv);
+    expect(srv.orphanedPartsRemoved).toBe(1);
+    expect(existsSync(orphanedPart)).toBe(false);
+    expect(existsSync(finalizedPdf)).toBe(true);
+
+    // Abort a multipart upload mid-stream before final boundary arrives
+    await new Promise<void>((resolveAbort) => {
+      const boundary = '----PayPilotAbortBoundary';
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: srv.port,
+          path: '/api/runs',
+          method: 'POST',
+          headers: {
+            'Content-Type': `multipart/form-data; boundary=${boundary}`,
+            'Content-Length': '65536',
+          },
+        },
+        () => resolveAbort(),
+      );
+      req.on('error', () => resolveAbort());
+      req.write(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="aborted.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\n` +
+          'A'.repeat(2048),
+      );
+      setTimeout(() => {
+        req.destroy(new Error('client aborted upload'));
+        resolveAbort();
+      }, 30);
+    });
+
+    // Allow Multer/Busboy close callback to flush briefly, then confirm zero .upload-*.part survive
+    let survivingParts: string[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      survivingParts = readdirSync(uploadDir).filter((name) => name.startsWith('.upload-') && name.endsWith('.part'));
+      if (survivingParts.length === 0) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(survivingParts).toEqual([]);
+
+    // Recreate another orphan .part and verify demo reset clears it AND finalized uploads cleanly while preserving test-invoices samples
+    const orphan2 = path.join(uploadDir, '.upload-orphan-reset.part');
+    writeFileSync(orphan2, 'stale part');
+    const resetRes = await fetch(`${srv.baseUrl}/api/demo/reset`, { method: 'POST' });
+    expect(resetRes.status).toBe(200);
+    expect(existsSync(orphan2)).toBe(false);
+    expect(existsSync(finalizedPdf)).toBe(false);
+    expect(purgeOrphanedUploadParts(path.join(tempDirs[0] ?? '', 'missing-dir'))).toBe(0);
+    expect(existsSync(path.join(REPO_ROOT, 'server', 'test-invoices', 'scenario-1.pdf'))).toBe(true);
+  });
+
+  it('enforces separate IP-based sliding-window rate limits for POST /api/runs and POST /api/demo/reset ignoring spoofed X-Forwarded-For headers', async () => {
+    const { uploadDir, db, env } = createEnvAndDb({ GEMINI_API_KEY: 'test-key-never-leak' });
+    mkdirSync(uploadDir, { recursive: true });
+    let clockMs = 1_000_000;
+
+    const app = createApp(
+      {
+        db,
+        env,
+        pipelineQueue: new PipelineQueue(() => Promise.resolve()),
+        eventBus: new PipelineEventBus(),
+      },
+      {
+        rateLimits: {
+          createRun: { maxRequests: 2, windowMs: 1_000, nowMs: () => clockMs },
+          demoReset: { maxRequests: 1, windowMs: 1_000, nowMs: () => clockMs },
+        },
+      },
+    );
+    const srv = await listenOnLocalhost(app);
+    servers.push(srv);
+
+    // Exhaust POST /api/runs limit of 2 (second with spoofed X-Forwarded-For!)
+    const run1 = await fetch(`${srv.baseUrl}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.10' },
+      body: JSON.stringify({ sample: '1' }),
+    });
+    expect(run1.status).toBe(202);
+
+    const run2 = await fetch(`${srv.baseUrl}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.11' },
+      body: JSON.stringify({ sample: '1' }),
+    });
+    expect(run2.status).toBe(202);
+
+    // Third attempt from a third spoofed X-Forwarded-For MUST still hit 429 on real socket IP
+    const run429 = await fetch(`${srv.baseUrl}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.99' },
+      body: JSON.stringify({ sample: '1' }),
+    });
+    expect(run429.status).toBe(429);
+    expect(Number(run429.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    const err429 = ApiErrorSchema.parse(await run429.json());
+    expect(err429.error.code).toBe('RATE_LIMIT_EXCEEDED');
+
+    // Separate bucket: POST /api/demo/reset still allowed while POST /api/runs is rate-limited
+    const reset1 = await fetch(`${srv.baseUrl}/api/demo/reset`, { method: 'POST' });
+    expect(reset1.status).toBe(200);
+
+    // Second POST /api/demo/reset inside window hits 429
+    const reset429 = await fetch(`${srv.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+      headers: { 'X-Forwarded-For': '192.0.2.55' },
+    });
+    expect(reset429.status).toBe(429);
+    ApiErrorSchema.parse(await reset429.json());
+
+    // Advance sliding window past 1_000ms -> both endpoints recover cleanly
+    clockMs += 1_001;
+    const runAfterWindow = await fetch(`${srv.baseUrl}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sample: '1' }),
+    });
+    expect(runAfterWindow.status).toBe(202);
+
+    const resetAfterWindow = await fetch(`${srv.baseUrl}/api/demo/reset`, { method: 'POST' });
+    expect(resetAfterWindow.status).toBe(200);
   });
 });

@@ -7,7 +7,7 @@ export interface VendorIdentity {
 }
 
 /**
- * Shared vendor matching helper for duplicate detection per spec.md line 179:
+ * Shared vendor matching helper for duplicate detection per spec.md:
  * - If both records have non-null vendor_id, match only when IDs equal.
  * - If either record has null vendor_id, compare vendor_name_norm only when both are non-empty.
  * - Never match null or empty values.

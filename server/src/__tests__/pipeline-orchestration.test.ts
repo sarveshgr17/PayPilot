@@ -10,8 +10,17 @@ import {
 import { loadEnv, REPO_ROOT } from '../config/env.js';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
 import { runMigrations } from '../db/migrations.js';
-import { getPurchaseOrderWithBalanceById } from '../db/purchase-orders.repo.js';
-import { createRun, getRunById, getRunDetailById, updateRun } from '../db/runs.repo.js';
+import {
+  getPurchaseOrderBillingLedger,
+  getPurchaseOrderWithBalanceById,
+} from '../db/purchase-orders.repo.js';
+import {
+  createRun,
+  getRunById,
+  getRunDetailById,
+  getRunStats,
+  updateRun,
+} from '../db/runs.repo.js';
 import { DEFAULT_SETTINGS } from '../db/seed-data.js';
 import { seedReferenceData } from '../db/seed.js';
 import {
@@ -53,7 +62,7 @@ function makeAllMissingExtracted(): ExtractedInvoice {
   };
 }
 
-describe('Phase 4 pipeline orchestration, intake failures, concurrency, and recovery', () => {
+describe('Pipeline orchestration, intake failures, concurrency, and recovery', () => {
   const tempDirs: string[] = [];
   const dbs: SqliteDb[] = [];
 
@@ -401,5 +410,104 @@ describe('Phase 4 pipeline orchestration, intake failures, concurrency, and reco
     expect(getRunById(db, 'run-queued-older')?.status).toBe('completed');
     expect(getRunById(db, 'run-queued-newer')?.status).toBe('completed');
     expect(getRunById(db, 'run-already-done')?.decision).toBe('Approve');
+  });
+
+  it('clears partial decision fields on recovered failed runs while preserving completed stage logs, PO budget, and stats counts', () => {
+    const { db } = setupTestEnv();
+    const run = createRun(db, {
+      id: 'run-interrupted-midway',
+      status: 'running',
+      origin: 'upload',
+      file_name: 'interrupted.pdf',
+      file_path: 'uploads/interrupted.pdf',
+      settings_snapshot: DEFAULT_SETTINGS,
+      created_at: '2026-11-28T10:00:00.000Z',
+    });
+
+    const sampleInvoice: ExtractedInvoice = {
+      vendor_name: { value: 'Northstar Industrial Supply Inc', found: true, confidence: 0.99 },
+      vendor_address: { value: '420 Industrial Pkwy, Chicago, IL', found: true, confidence: 0.95 },
+      vendor_tax_id: { value: '94-3827104', found: true, confidence: 0.99 },
+      invoice_number: { value: 'NS-2026-990', found: true, confidence: 0.99 },
+      invoice_date: { value: '2026-11-10', found: true, confidence: 0.99 },
+      due_date: { value: '2026-12-10', found: true, confidence: 0.99 },
+      currency: { value: 'USD', found: true, confidence: 0.99 },
+      subtotal: { value: 2000, found: true, confidence: 0.99 },
+      tax_amount: { value: 160, found: true, confidence: 0.99 },
+      tax_rate: { value: 8, found: true, confidence: 0.99 },
+      total: { value: 2160, found: true, confidence: 0.99 },
+      po_references: ['PO-2026-1001'],
+      line_items: [
+        {
+          description: 'Heavy-Duty Torque Wrench Set',
+          quantity: 10,
+          unit_price: 120,
+          amount: 1200,
+        },
+        {
+          description: 'Stainless Fastener Assortment Kit',
+          quantity: 20,
+          unit_price: 40,
+          amount: 800,
+        },
+      ],
+      consistency_evidence: [],
+    };
+
+    upsertStageRunning(db, run.id, 'extraction', { file: 'interrupted.pdf' }, '2026-11-28T10:00:01.000Z');
+    completeStageLog(db, {
+      runId: run.id,
+      stage: 'extraction',
+      status: 'success',
+      output: { invoice: sampleInvoice },
+      error: null,
+      endedAt: '2026-11-28T10:00:02.000Z',
+      durationMs: 1000,
+    });
+    upsertStageRunning(db, run.id, 'explanation', { decision: 'Approve' }, '2026-11-28T10:00:03.000Z');
+
+    // Simulate partial decision/billed_lines written before Stage 7/8 interruption
+    updateRun(db, run.id, {
+      po_id: 'PO-2026-1001',
+      invoice_total_cents: 216_000,
+      decision: 'Approve',
+      risk_score: 0,
+      decision_reasons: [{ signal_id: 'ok', tier: 4, severity: 'low', summary: 'Partial approve' }],
+      billed_lines: [{ po_line_number: 1, quantity: 10, amount_cents: 120_000 }],
+    });
+
+    const queue = new PipelineQueue(() => Promise.resolve());
+    const recovery = recoverInterruptedRuns(db, queue, () => '2026-11-28T10:01:00.000Z');
+    expect(recovery.failedRunningRunIds).toEqual([run.id]);
+
+    const updated = getRunById(db, run.id);
+    expect(updated?.status).toBe('failed');
+    expect(updated?.error_message).toBe(INTERRUPTED_RUN_ERROR);
+    expect(updated?.decision).toBeNull();
+    expect(updated?.risk_score).toBeNull();
+    expect(updated?.decision_reasons).toBeNull();
+    expect(updated?.billed_lines).toBeNull();
+
+    // Extracted stage log remains preserved
+    const logs = listStageLogsByRunId(db, run.id);
+    expect(logs.find((l) => l.stage === 'extraction')?.status).toBe('success');
+    expect(logs.find((l) => l.stage === 'explanation')?.status).toBe('failed');
+
+    // Failed run does not consume PO budget
+    const ledger = getPurchaseOrderBillingLedger(db, 'PO-2026-1001');
+    expect(ledger.billed_total_cents).toBe(0);
+    expect(ledger.billed_quantity_by_line).toEqual({});
+
+    // Completed stats only count completed runs
+    const stats = getRunStats(db);
+    expect(stats.failed_runs).toBe(1);
+    expect(stats.completed_runs).toBe(0);
+    expect(stats.by_decision.Approve).toBe(0);
+
+    // Even if a broken row manually had status='failed' with a stale decision, stats exclude it
+    db.prepare(
+      `UPDATE runs SET decision = 'Reject' WHERE id = ?`,
+    ).run(run.id);
+    expect(getRunStats(db).by_decision.Reject).toBe(0);
   });
 });

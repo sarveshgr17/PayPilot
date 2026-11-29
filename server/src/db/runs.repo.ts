@@ -165,9 +165,6 @@ export function createRun(db: SqliteDb, input: CreateRunInput): RunRecord {
   return created;
 }
 
-/**
- * Fetch a run row by ID.
- */
 export function getRunById(db: SqliteDb, id: string): RunRecord | null {
   const row = db
     .prepare('SELECT * FROM runs WHERE id = ?')
@@ -387,7 +384,7 @@ export function listRuns(
 }
 
 /**
- * Retrieve candidate prior runs for duplicate detection per spec.md line 179 & line 260:
+ * Retrieve candidate prior runs for duplicate detection per spec.md:
  * - Include completed runs with decision in ('Approve', 'Flag for review', 'Reject').
  * - Include any prior run with reviewer_decision = 'rejected'.
  * - Exclude Request info and Failed runs unless explicitly reviewer-rejected.
@@ -412,9 +409,6 @@ export function findDuplicateCandidates(
   return rows.map(mapRunRow);
 }
 
-/**
- * Return total number of rows in the runs table.
- */
 export function countRuns(db: SqliteDb): number {
   const row = db
     .prepare('SELECT COUNT(*) AS count FROM runs')

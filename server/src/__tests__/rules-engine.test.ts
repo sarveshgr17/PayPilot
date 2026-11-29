@@ -97,7 +97,7 @@ function makePriorRun(overrides: Partial<RunRecord> = {}): RunRecord {
   };
 }
 
-describe('Phase 3 deterministic rules engine', () => {
+describe('Deterministic rules engine', () => {
   const tempDirs: string[] = [];
   const dbs: SqliteDb[] = [];
 
@@ -904,7 +904,7 @@ describe('Phase 3 deterministic rules engine', () => {
     });
   });
 
-  describe('DB integration with Phase 2 test pack and excludeRunId', () => {
+  describe('DB integration with bundled test pack and excludeRunId', () => {
     it('evaluates all 10 Phase 2 ground_truth scenarios sequentially against SQLite and handles excludeRunId', () => {
       const db = createIsolatedSeededDb();
       const rawGroundTruth = readFileSync(
@@ -1078,6 +1078,189 @@ describe('Phase 3 deterministic rules engine', () => {
       const cumRule = reeval4a.rules.find((r) => r.id === 'cumulative_billing');
       expect(cumRule?.evidence?.prior_billed_cents).toBe(350_000);
       expect(cumRule?.evidence?.projected_billed_cents).toBe(750_000);
+    });
+  });
+
+  describe('rule and normalisation edge cases', () => {
+    function makeHardeningBaseExtracted(
+      overrides: Partial<ExtractedInvoice> = {},
+    ): ExtractedInvoice {
+      return makeBaseExtracted({
+        invoice_number: { value: 'NS-2026-990', found: true, confidence: 0.99 },
+        ...overrides,
+      });
+    }
+
+    it('rejects negative unit prices and zero/negative quantities on ordinary PO line matches', () => {
+      const negPriceResult = evaluateInvoiceDeterministic(
+        makeHardeningBaseExtracted({
+          line_items: [
+            {
+              description: 'Heavy-Duty Torque Wrench Set',
+              quantity: 2,
+              unit_price: -120,
+              amount: 1200,
+            },
+            {
+              description: 'Stainless Fastener Assortment Kit',
+              quantity: 20,
+              unit_price: 40,
+              amount: 800,
+            },
+          ],
+        }),
+        {
+          vendors: SEED_VENDORS,
+          purchaseOrders: SEED_PURCHASE_ORDERS,
+          settings: DEFAULT_SETTINGS,
+          asOf: FIXED_AS_OF,
+        },
+      );
+      const negPriceRule = negPriceResult.rules.find((r) => r.id === 'line_items_vs_po');
+      expect(negPriceRule?.status).toBe('fail');
+      expect(JSON.stringify(negPriceRule?.evidence)).toContain(
+        'unit price must be a finite non-negative amount',
+      );
+      expect(negPriceResult.decision).toBe('Flag for review');
+
+      for (const badQty of [0, -3]) {
+        const badQtyResult = evaluateInvoiceDeterministic(
+          makeHardeningBaseExtracted({
+            line_items: [
+              {
+                description: 'Heavy-Duty Torque Wrench Set',
+                quantity: badQty,
+                unit_price: 120,
+                amount: 1200,
+              },
+              {
+                description: 'Stainless Fastener Assortment Kit',
+                quantity: 20,
+                unit_price: 40,
+                amount: 800,
+              },
+            ],
+          }),
+          {
+            vendors: SEED_VENDORS,
+            purchaseOrders: SEED_PURCHASE_ORDERS,
+            settings: DEFAULT_SETTINGS,
+            asOf: FIXED_AS_OF,
+          },
+        );
+        const qtyRule = badQtyResult.rules.find((r) => r.id === 'line_items_vs_po');
+        expect(qtyRule?.status).toBe('fail');
+        expect(JSON.stringify(qtyRule?.evidence)).toContain(
+          'quantity must be a finite positive number',
+        );
+        expect(badQtyResult.decision).toBe('Flag for review');
+      }
+    });
+
+    it('skips line_items_sum when total and line/subtotal are both absent, while warning or evaluating when data exists', () => {
+      const emptyAllMissing = evaluateInvoiceDeterministic(
+        makeHardeningBaseExtracted({
+          subtotal: { value: null, found: false, confidence: 0 },
+          tax_amount: { value: null, found: false, confidence: 0 },
+          total: { value: null, found: false, confidence: 0 },
+          line_items: [],
+        }),
+        {
+          vendors: SEED_VENDORS,
+          purchaseOrders: SEED_PURCHASE_ORDERS,
+          settings: DEFAULT_SETTINGS,
+          asOf: FIXED_AS_OF,
+        },
+      );
+      const skippedSumRule = emptyAllMissing.rules.find((r) => r.id === 'line_items_sum');
+      expect(skippedSumRule?.status).toBe('warn');
+      expect(skippedSumRule?.evidence?.skipped).toBe(true);
+
+      // When total is present but lines/subtotal missing, line_items_sum warns cleanly (not skipped)
+      const missingLinesWithTotal = evaluateInvoiceDeterministic(
+        makeHardeningBaseExtracted({
+          subtotal: { value: null, found: false, confidence: 0 },
+          line_items: [],
+        }),
+        {
+          vendors: SEED_VENDORS,
+          purchaseOrders: SEED_PURCHASE_ORDERS,
+          settings: DEFAULT_SETTINGS,
+          asOf: FIXED_AS_OF,
+        },
+      );
+      const warnSumRule = missingLinesWithTotal.rules.find((r) => r.id === 'line_items_sum');
+      expect(warnSumRule?.status).toBe('warn');
+      expect(warnSumRule?.evidence?.skipped).not.toBe(true);
+
+      // When lines and subtotal exist (even if total missing), line_items_sum evaluates pass/fail
+      const linesPresentMissingTotal = evaluateInvoiceDeterministic(
+        makeHardeningBaseExtracted({
+          total: { value: null, found: false, confidence: 0 },
+        }),
+        {
+          vendors: SEED_VENDORS,
+          purchaseOrders: SEED_PURCHASE_ORDERS,
+          settings: DEFAULT_SETTINGS,
+          asOf: FIXED_AS_OF,
+        },
+      );
+      expect(linesPresentMissingTotal.rules.find((r) => r.id === 'line_items_sum')?.status).toBe(
+        'pass',
+      );
+    });
+
+    it('parses YYYY/MM/DD and named-month ordinals cleanly while keeping ambiguous numeric dates rejected, and strips ISO 4217 currency tokens from money strings', () => {
+      expect(parseDeterministicDate('2026/05/04', true)).toEqual({
+        iso: '2026-05-04',
+        ambiguous: false,
+      });
+      expect(parseDeterministicDate('Nov 10th, 2026', true)).toEqual({
+        iso: '2026-11-10',
+        ambiguous: false,
+      });
+      expect(parseDeterministicDate('1st Nov 2026', true)).toEqual({
+        iso: '2026-11-01',
+        ambiguous: false,
+      });
+      expect(parseDeterministicDate('2026 Nov 22nd', true)).toEqual({
+        iso: '2026-11-22',
+        ambiguous: false,
+      });
+      // Numeric ambiguous dates must remain ambiguous
+      expect(parseDeterministicDate('04/05/2026', true)).toEqual({
+        iso: null,
+        ambiguous: true,
+      });
+      expect(parseDeterministicDate('05/05/2026', true)).toEqual({
+        iso: null,
+        ambiguous: true,
+      });
+
+      const norm = normaliseInvoice(
+        makeHardeningBaseExtracted({
+          consistency_evidence: [
+            {
+              type: 'conflicting_totals',
+              printed_values: ['USD 2,160.00', '2,500.00 EUR'],
+              excerpts: ['Total: USD 2,160.00', 'Balance: 2,500.00 EUR'],
+            },
+            {
+              type: 'written_vs_numeric_total',
+              printed_values: ['USD100.50', 'Two thousand one hundred sixty dollars'],
+              excerpts: ['USD100.50 vs Two thousand one hundred sixty dollars'],
+            },
+            {
+              type: 'conflicting_totals',
+              printed_values: ['XYZ 100.00', '200.00'],
+              excerpts: ['Invalid XYZ currency token'],
+            },
+          ],
+        }),
+      );
+      expect(norm.consistency_findings[0]?.verified).toBe(true);
+      expect(norm.consistency_findings[1]?.verified).toBe(true);
+      expect(norm.consistency_findings[2]?.verified).toBe(false);
     });
   });
 });

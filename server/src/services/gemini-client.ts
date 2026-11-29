@@ -22,7 +22,6 @@ export interface GeminiRetryDelayOptions {
   baseDelayMs?: number;
   maxDelayMs?: number;
   random?: () => number;
-  nowMs?: number;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -30,90 +29,35 @@ export interface ClassifiedGeminiError {
   retryableFallback: boolean;
   statusCode: number | null;
   isTimeout: boolean;
-  retryAfterMs: number | null;
   safeMessage: string;
 }
 
-function parseRetryAfterValue(raw: unknown, nowMs: number): number | null {
-  if (typeof raw === 'number') {
-    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw * 1000) : null;
-  }
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
-  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : null;
-  }
-  const parsedDateMs = Date.parse(trimmed);
-  if (Number.isFinite(parsedDateMs)) {
-    return Math.max(0, parsedDateMs - nowMs);
-  }
-  return null;
-}
+const TIMEOUT_ERROR_CODES = new Set([
+  'ETIMEDOUT',
+  'ESOCKETTIMEDOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
 
-function readHeaderRetryAfter(headers: unknown, nowMs: number): number | null {
-  if (typeof headers !== 'object' || headers === null) {
-    return null;
-  }
+const TRANSIENT_NETWORK_CODES = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'EPIPE',
+]);
 
-  const candidate = headers as { get?: unknown } & Record<string, unknown>;
-  if (typeof candidate.get === 'function') {
-    const value = (candidate as { get: (name: string) => string | null }).get('retry-after');
-    return parseRetryAfterValue(value, nowMs);
+function collectErrorChain(err: unknown): unknown[] {
+  const chain: unknown[] = [];
+  let current: unknown = err;
+  const seen = new Set<unknown>();
+  while (typeof current === 'object' && current !== null && !seen.has(current)) {
+    seen.add(current);
+    chain.push(current);
+    current = (current as { cause?: unknown }).cause;
   }
-
-  for (const [key, value] of Object.entries(candidate)) {
-    if (key.toLowerCase() !== 'retry-after') {
-      continue;
-    }
-    const first = Array.isArray(value) ? (value[0] as unknown) : value;
-    const parsed = parseRetryAfterValue(first, nowMs);
-    if (parsed !== null) {
-      return parsed;
-    }
-  }
-  return null;
-}
-
-export function extractRetryAfterMs(err: unknown, nowMs: number = Date.now()): number | null {
-  if (typeof err !== 'object' || err === null) {
-    return null;
-  }
-  const record = err as Record<string, unknown>;
-
-  if (typeof record.retryAfterMs === 'number' && Number.isFinite(record.retryAfterMs)) {
-    return Math.max(0, Math.round(record.retryAfterMs));
-  }
-  if (record.retryAfter !== undefined) {
-    const direct = parseRetryAfterValue(record.retryAfter, nowMs);
-    if (direct !== null) {
-      return direct;
-    }
-  }
-
-  const headerSources: unknown[] = [
-    record.headers,
-    record.responseHeaders,
-    typeof record.response === 'object' && record.response !== null
-      ? (record.response as Record<string, unknown>).headers
-      : undefined,
-  ];
-  for (const source of headerSources) {
-    const parsed = readHeaderRetryAfter(source, nowMs);
-    if (parsed !== null) {
-      return parsed;
-    }
-  }
-
-  if (record.cause !== undefined) {
-    return extractRetryAfterMs(record.cause, nowMs);
-  }
-  return null;
+  return chain;
 }
 
 function extractHttpStatus(err: unknown): number | null {
@@ -121,15 +65,9 @@ function extractHttpStatus(err: unknown): number | null {
     return err.status;
   }
   if (typeof err === 'object' && err !== null) {
-    const record = err as Record<string, unknown>;
-    if (typeof record.status === 'number' && Number.isFinite(record.status)) {
-      return record.status;
-    }
-    if (typeof record.statusCode === 'number' && Number.isFinite(record.statusCode)) {
-      return record.statusCode;
-    }
-    if (record.cause !== undefined) {
-      return extractHttpStatus(record.cause);
+    const status = (err as { status?: unknown }).status;
+    if (typeof status === 'number' && Number.isFinite(status)) {
+      return status;
     }
   }
   return null;
@@ -137,33 +75,38 @@ function extractHttpStatus(err: unknown): number | null {
 
 function isAbortOrTimeoutError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
-  if (err.name === 'AbortError' || err.name === 'TimeoutError') return true;
-  const code = (err as { code?: unknown }).code;
-  if (
-    code === 'ETIMEDOUT' ||
-    code === 'ESOCKETTIMEDOUT' ||
-    code === 'UND_ERR_HEADERS_TIMEOUT' ||
-    code === 'UND_ERR_BODY_TIMEOUT' ||
-    code === 'UND_ERR_CONNECT_TIMEOUT'
-  ) {
-    return true;
+  for (const entry of collectErrorChain(err)) {
+    if (entry instanceof Error) {
+      if (entry.name === 'AbortError' || entry.name === 'TimeoutError') {
+        return true;
+      }
+      if (/timed?\s*out|aborted/i.test(entry.message)) {
+        return true;
+      }
+    }
+    const code = (entry as { code?: unknown }).code;
+    if (typeof code === 'string' && TIMEOUT_ERROR_CODES.has(code)) {
+      return true;
+    }
   }
-  return /timed?\s*out|aborted/i.test(err.message);
+  return false;
 }
 
 function isTransientNetworkError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
-  const code = (err as { code?: unknown }).code;
-  if (
-    code === 'ECONNRESET' ||
-    code === 'ECONNREFUSED' ||
-    code === 'EAI_AGAIN' ||
-    code === 'ENOTFOUND' ||
-    code === 'EPIPE'
-  ) {
-    return true;
+  for (const entry of collectErrorChain(err)) {
+    const code = (entry as { code?: unknown }).code;
+    if (typeof code === 'string' && TRANSIENT_NETWORK_CODES.has(code)) {
+      return true;
+    }
+    if (
+      entry instanceof Error &&
+      /fetch failed|network error|econnreset/i.test(entry.message)
+    ) {
+      return true;
+    }
   }
-  return /fetch failed|network error|econnreset/i.test(err.message);
+  return false;
 }
 
 export function redactSecrets(message: string): string {
@@ -174,16 +117,12 @@ export function redactSecrets(message: string): string {
 
 /**
  * Classify errors from @google/genai without exposing API credentials.
- * Fallback runs on HTTP 429 (rate limit), 5xx errors, timeouts, and transient network errors.
+ * Fallback/retry runs on HTTP 429 (rate limit), 5xx errors, timeouts, and transient network errors.
  */
-export function classifyGeminiError(
-  err: unknown,
-  nowMs: number = Date.now(),
-): ClassifiedGeminiError {
+export function classifyGeminiError(err: unknown): ClassifiedGeminiError {
   const statusCode = extractHttpStatus(err);
   const isTimeout = isAbortOrTimeoutError(err);
   const isTransient = isTransientNetworkError(err);
-  const retryAfterMs = extractRetryAfterMs(err, nowMs);
 
   const rawMessage =
     err instanceof Error ? err.message : 'Unexpected Gemini API error';
@@ -199,24 +138,18 @@ export function classifyGeminiError(
     retryableFallback,
     statusCode,
     isTimeout,
-    retryAfterMs,
     safeMessage,
   };
 }
 
 /**
- * Honour Retry-After when available; otherwise compute bounded exponential backoff with jitter.
+ * Compute bounded exponential backoff with jitter.
  */
 export function computeGeminiRetryDelayMs(
-  classified: Pick<ClassifiedGeminiError, 'retryAfterMs'>,
   attemptIndex: number,
-  options: Omit<GeminiRetryDelayOptions, 'sleep' | 'nowMs'> = {},
+  options: Omit<GeminiRetryDelayOptions, 'sleep'> = {},
 ): number {
   const maxDelayMs = Math.max(0, options.maxDelayMs ?? DEFAULT_GEMINI_RETRY_MAX_DELAY_MS);
-  if (classified.retryAfterMs !== null) {
-    return Math.min(Math.max(0, classified.retryAfterMs), maxDelayMs);
-  }
-
   const baseDelayMs = Math.max(0, options.baseDelayMs ?? DEFAULT_GEMINI_RETRY_BASE_DELAY_MS);
   if (baseDelayMs === 0 || maxDelayMs === 0) {
     return 0;

@@ -614,7 +614,7 @@ export function normaliseInvoice(extracted: ExtractedInvoice): NormalisedInvoice
     invoiceNumber.found,
   );
 
-  // PO-collision guard (spec.md line 117 & Clarification #7)
+  // PO-collision guard: never treat a matched PO reference as the invoice number
   if (invoiceNumberNorm !== null) {
     const invCanonical = canonicalAlnum(invoiceNumberNorm);
     const collided = poReferencesNorm.some(

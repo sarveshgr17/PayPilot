@@ -11,12 +11,8 @@ import {
 import type { SqliteDb } from './connection.js';
 
 /**
- * NOTE ON SPEC DISCREPANCY (per approved Phase 1 clarification):
- * spec.md Section 4 (lines 94-95) defines qualifying runs as:
- *   "(decision = 'Approve' AND reviewer_decision IS NOT 'rejected') OR reviewer_decision = 'approved'"
- * while Section 11 (line 260) explicitly states:
- *   "Reject, Request info, and Failed runs never consume PO budget."
- * To satisfy both sections and protect PO budgets:
+ * Reconcile spec.md Section 4 qualifying runs rule with Section 11
+ * ("Reject, Request info, and Failed runs never consume PO budget"):
  * - Completed 'Approve' runs qualify unless reviewer_decision = 'rejected'.
  * - Completed 'Flag for review' runs qualify only when reviewer_decision = 'approved'.
  * - 'Reject', 'Request info', 'failed', 'queued', and 'running' runs never qualify.
@@ -151,9 +147,6 @@ export function listPurchaseOrders(db: SqliteDb): PurchaseOrder[] {
   return rows.map(mapPurchaseOrderRow);
 }
 
-/**
- * Look up a single purchase order by ID.
- */
 export function getPurchaseOrderById(
   db: SqliteDb,
   id: string,
@@ -169,9 +162,6 @@ export function getPurchaseOrderById(
   return row ? mapPurchaseOrderRow(row) : null;
 }
 
-/**
- * Insert a purchase order if its ID does not yet exist.
- */
 export function insertPurchaseOrderIfAbsent(
   db: SqliteDb,
   po: PurchaseOrder,

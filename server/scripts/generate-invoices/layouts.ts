@@ -3,7 +3,7 @@ import { BUYER_ADDRESS, BUYER_NAME, type InvoiceSpec } from './scenarios.js';
 
 const FIXED_PDF_DATE = new Date('2026-11-01T00:00:00.000Z');
 
-function formatMoney(cents: number): string {
+export function formatMoney(cents: number): string {
   return `$${(cents / 100).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

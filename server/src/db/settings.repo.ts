@@ -32,9 +32,6 @@ export function getAllSettings(db: SqliteDb): SettingsMap {
   return SettingsMapSchema.parse(rawMap);
 }
 
-/**
- * Read a single setting by key.
- */
 export function getSetting<K extends SettingKey>(
   db: SqliteDb,
   key: K,

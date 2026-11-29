@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router } from 'express';
 import {
   PurchaseOrdersListResponseSchema,
   SamplesListResponseSchema,
@@ -15,21 +15,15 @@ import {
   DEFAULT_TEST_INVOICES_DIR,
   loadSampleManifest,
 } from '../services/intake-files.js';
+import { sendApiError } from './api-error.js';
 
 export interface ReferenceRouterOptions {
   db: SqliteDb;
   testInvoicesDir?: string;
-  sendError: (
-    res: Response,
-    status: number,
-    code: string,
-    message: string,
-    details?: unknown,
-  ) => void;
 }
 
 export function createReferenceRouter(options: ReferenceRouterOptions): Router {
-  const { db, sendError } = options;
+  const { db } = options;
   const testInvoicesDir = options.testInvoicesDir ?? DEFAULT_TEST_INVOICES_DIR;
   const router = Router();
 
@@ -56,7 +50,7 @@ export function createReferenceRouter(options: ReferenceRouterOptions): Router {
     const poId = req.params.id ?? '';
     const po = getPurchaseOrderWithBalanceById(db, poId);
     if (!po) {
-      sendError(res, 404, 'PO_NOT_FOUND', `Purchase order "${poId}" was not found`);
+      sendApiError(res, 404, 'PO_NOT_FOUND', `Purchase order "${poId}" was not found`);
       return;
     }
 

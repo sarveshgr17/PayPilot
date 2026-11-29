@@ -18,7 +18,7 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
    Open **`http://localhost:5173`** in Chrome (or `npm run build && npm run start` -> `http://127.0.0.1:3001`).
 3. Confirm the left sidebar **System Health** box reports `Online (WAL)` with models `gemini-3.8-flash` / `gemini-3.8-flash`.
 4. **Clean-slate check:** If prior runs exist, click **Reset demo data** in the sidebar and confirm.
-   - `POST /api/demo/reset` deletes `runs`, `stage_logs`, uploaded files in `UPLOAD_DIR`, and any orphaned `.upload-*.part` files while **preserving `vendors`, `purchase_orders`, bundled test PDFs, and `extraction_cache`**.
+   - `POST /api/demo/reset` clears `runs` and `stage_logs`, restores default `settings`, and deletes uploaded files in `UPLOAD_DIR` plus any orphaned `.upload-*.part` files while **preserving `vendors`, `purchase_orders`, bundled test PDFs, and `extraction_cache`**.
 5. **Optional Extraction-Cache Pre-Warming for Predictable Live Demos:**
    - Because `extraction_cache` keys extracted JSON by `(file_hash, extraction_version)` (`v1`) and is **preserved across `Reset demo data`**, you can run the scenario set once beforehand as a dry run, then click **Reset demo data** right before presenting.
    - On reset, all runs and PO balances return to zero cleanly, **while deterministic pipeline replay (`Stages 1, 3–7`), SSE streaming, audit logging, and PO accumulation run with near-instant cached Stage 2 extraction** (eliminating network latency spikes). Note transparently during the walkthrough if scenarios are hitting `(file_hash, v1)` cache vs. live Gemini Vision calls.
@@ -58,7 +58,7 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
 - Run **`#3 Outside tolerance`** (`scenario-3.pdf`).
 - **What happens:**
   - `BlueRidge Packaging Solutions Corp` (`VND-003`) · `PO-2026-1003` (`$3,000.00`) · Invoice `$3,180.00` (`+6%` unit prices).
-  - Expected outcome: **`Flag for review`** (`Tier 3`) with `amount_vs_po_exceeded`, `cumulative_billing_exceeded`, and `line_items_vs_po_unit_price_exceeded`.
+  - Expected outcome: **`Flag for review`** (`Tier 3`) with `amount_vs_po_exceeded`, `line_items_vs_po_failed`, and `cumulative_billing_exceeded`.
 - **Key talking point:** Open **PO & Vendor Match** tab -> **PO Line Items & Quantity Matching** to show per-line `Invoice unit`, `PO unit`, and `Max cap` highlights—and note how `"Corrugated Shipping Cartons 18x14x12"` was matched to PO Line #1 first before extra-charge keyword filtering.
 
 ### 2:20 – 3:25 | Step 4: Stateful Cumulative PO Ledger (`#4a -> #4b -> #4c`)
@@ -66,14 +66,14 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
 - **What happens:**
   1. **`#4a`** (`$4,000.00` / `40` units) -> **`Approve`** (`[]`). PO remaining drops to `$6,000.00` (`60` units).
   2. **`#4b`** (`$3,500.00` / `35` units) -> **`Approve`** (`[]`). Cumulative billed reaches `$7,500.00` (`75` units; remaining `$2,500.00` / `25` units).
-  3. **`#4c`** (`$3,000.00` / `30` units) -> **`Flag for review`** with `cumulative_billing_exceeded` and `line_items_vs_po_quantity_exceeded`.
+  3. **`#4c`** (`$3,000.00` / `30` units) -> **`Flag for review`** with `cumulative_billing_exceeded` and `line_items_vs_po_failed` (per-line quantity check shows `30` invoiced vs `25` remaining units).
 - **Key talking point:** On `#4c`, point out **Prior Qualifying Invoices Included** (`SCI2026401`, `SCI2026402`), projected cumulative `$10,500.00` (`-$500.00` projected remaining), `105` aggregated units (`> 25` remaining), and confirm **Live DB rem** stays `$2,500.00` because unapproved `Flag for review` runs never consume PO budget!
 
 ### 3:25 – 3:55 | Step 5: Exact Duplicate Rejection (`#5 Duplicate resubmission`)
 - Run **`#5 Duplicate resubmission`** (`scenario-5.pdf`).
 - **What happens:**
-  - `VND-001` / `PO-2026-1001` / `NS-2026-1001` / `$2,160.00` in a completely redesigned **`modern_two_column_footer_po`** PDF layout (different file hash from Scenario `#1`).
-  - Expected outcome: **`Reject`** (`Tier 1`) with `duplicate_exact`.
+  - `VND-001` / `PO-2026-1001` / `NS-2026-1001` / `$2,160.00` in a completely redesigned **`Two-column · Footer PO`** PDF layout (`modern_two_column_footer_po`, different file hash from Scenario `#1`).
+  - Expected outcome: **`Reject`** (`Tier 1`) triggered by `duplicate_exact` (alongside `line_items_vs_po_failed` and `cumulative_billing_exceeded`; risk score `100`).
 - **Key talking point:** Hash-only dedup would miss this layout change; PayPilot matches normalized vendor ID + normalized invoice number (`NS20261001`) + exact integer cents (`216000`). Confirm `PO-2026-1001` stays unaffected (`$0.00` remaining, not double-billed).
 
 ### 3:55 – 4:35 | Step 6: Missing Info Holds (`#6 Scanned` & `#7 Missing PO`)

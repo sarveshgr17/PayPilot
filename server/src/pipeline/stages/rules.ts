@@ -18,7 +18,7 @@ export interface RulesStageResult {
 }
 
 /**
- * Stage 6 (rules): execute all 12 independent deterministic rules reusing Phase 3 evaluateAllRules
+ * Stage 6 (rules): execute all 12 independent deterministic rules via evaluateAllRules
  * with excludeRunId so the active run never double-counts itself in PO ledger or duplicate lookup.
  */
 export function runRulesStage(

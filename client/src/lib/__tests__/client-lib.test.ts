@@ -78,7 +78,7 @@ function makeRun(overrides: Partial<RunRecord> = {}): RunRecord {
   };
 }
 
-describe('Phase 5 client lib utilities', () => {
+describe('Client lib utilities', () => {
   it('formats cents, e4 unit prices, durations, confidence, bytes, and vendor display labels', () => {
     expect(formatCents(216_000)).toBe('$2,160.00');
     expect(formatCents(-50_000)).toBe('-$500.00');

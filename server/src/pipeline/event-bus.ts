@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import {
+  PIPELINE_STAGES,
   SseRunEventSchema,
   type RunRecord,
   type SseRunEvent,
@@ -7,21 +8,12 @@ import {
   type StageName,
 } from '@paypilot/shared';
 
-export const STAGE_ORDER: ReadonlyArray<StageName> = [
-  'intake',
-  'extraction',
-  'normalisation',
-  'vendor_check',
-  'po_match',
-  'rules',
-  'decision',
-  'explanation',
-];
+export { PIPELINE_STAGES as STAGE_ORDER };
 
-export const TERMINAL_RUN_EVENT_ID = String(STAGE_ORDER.length * 2 + 1);
+export const TERMINAL_RUN_EVENT_ID = String(PIPELINE_STAGES.length * 2 + 1);
 
 export function getStageIndex(stage: StageName): number {
-  const index = STAGE_ORDER.indexOf(stage);
+  const index = PIPELINE_STAGES.indexOf(stage);
   if (index === -1) {
     throw new Error(`Unknown stage name: ${stage}`);
   }
@@ -56,7 +48,7 @@ export function buildReplayEventsFromDbState(
   );
   const events: SseRunEvent[] = [];
 
-  for (const stage of STAGE_ORDER) {
+  for (const stage of PIPELINE_STAGES) {
     const log = byStage.get(stage);
     if (!log) continue;
 

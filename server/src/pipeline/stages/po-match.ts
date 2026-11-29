@@ -14,7 +14,7 @@ export interface PoMatchStageResult {
 }
 
 /**
- * Stage 5 (po_match): explicitly match single PO reference via Phase 3 matchPurchaseOrder.
+ * Stage 5 (po_match): explicitly match single PO reference via matchPurchaseOrder.
  */
 export function runPoMatchStage(
   db: SqliteDb,

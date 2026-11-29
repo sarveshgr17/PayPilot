@@ -1,19 +1,25 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ApiError } from '@google/genai';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ExtractedInvoice } from '@paypilot/shared';
 import { loadEnv } from '../config/env.js';
-import { EXTRACTION_VERSION } from '../config/extraction-prompt.js';
+import {
+  buildExtractionJsonSchema,
+  EXTRACTION_VERSION,
+} from '../config/extraction-prompt.js';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
 import { getCachedExtraction, putCachedExtraction } from '../db/extraction-cache.repo.js';
 import { runMigrations } from '../db/migrations.js';
+import { SEED_PURCHASE_ORDERS, SEED_VENDORS } from '../db/seed-data.js';
 import { seedReferenceData } from '../db/seed.js';
 import { normaliseInvoice } from '../rules/normalisation.js';
-import type {
-  GeminiGenerateContentRequest,
-  GeminiTextClient,
+import {
+  classifyGeminiError,
+  computeGeminiRetryDelayMs,
+  type GeminiGenerateContentRequest,
+  type GeminiTextClient,
 } from '../services/gemini-client.js';
 import {
   buildFallbackExplanation,
@@ -51,7 +57,7 @@ function makeValidExtracted(overrides: Partial<ExtractedInvoice> = {}): Extracte
   };
 }
 
-describe('Phase 4 Gemini extraction & explanation services', () => {
+describe('Gemini extraction, retry, and explanation services', () => {
   const tempDirs: string[] = [];
   const dbs: SqliteDb[] = [];
 
@@ -390,5 +396,250 @@ describe('Phase 4 Gemini extraction & explanation services', () => {
     // Direct helper check without API key returns clean fallback
     const directText = buildFallbackExplanation(lookalikeCtx);
     expect(directText).toContain('cumulative_billing');
+  });
+
+  function makeRetryBaseExtracted(): ExtractedInvoice {
+    return makeValidExtracted({
+      invoice_number: { value: 'NS-2026-990', found: true, confidence: 0.99 },
+      invoice_date: { value: '2026-11-10', found: true, confidence: 0.99 },
+      due_date: { value: '2026-12-10', found: true, confidence: 0.99 },
+      line_items: [
+        {
+          description: 'Heavy-Duty Torque Wrench Set',
+          quantity: 10,
+          unit_price: 120,
+          amount: 1200,
+        },
+        {
+          description: 'Stainless Fastener Assortment Kit',
+          quantity: 20,
+          unit_price: 40,
+          amount: 800,
+        },
+      ],
+    });
+  }
+
+  function setupServerDb(envOverrides: Record<string, string> = {}) {
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-gemini-retry-'));
+    tempDirs.push(tempDir);
+    const uploadDir = path.join(tempDir, 'uploads');
+    mkdirSync(uploadDir, { recursive: true });
+    const dbPath = path.join(tempDir, 'app.db');
+    const db = openDatabase(dbPath);
+    dbs.push(db);
+    runMigrations(db);
+    seedReferenceData(db);
+    const env = loadEnv({
+      DATABASE_PATH: dbPath,
+      UPLOAD_DIR: uploadDir,
+      DEMO_MODE: 'true',
+      GEMINI_API_KEY: 'test-key-never-leak',
+      ...envOverrides,
+    });
+    return { tempDir, uploadDir, db, env };
+  }
+
+  it('strips nested schema defaults recursively and parses markdown-fenced JSON extraction responses', async () => {
+    const schemaJson = buildExtractionJsonSchema();
+    const serializedSchema = JSON.stringify(schemaJson);
+    expect(schemaJson.$schema).toBeUndefined();
+    expect(serializedSchema).not.toContain('"$schema"');
+    expect(serializedSchema).not.toContain('"default"');
+
+    const { db, env } = setupServerDb();
+    const expected = makeRetryBaseExtracted();
+    const client: GeminiTextClient = {
+      generateContent: () =>
+        Promise.resolve(`\`\`\`json\n${JSON.stringify(expected)}\n\`\`\``),
+    };
+
+    const res = await extractInvoiceWithGemini(
+      db,
+      Buffer.from('%PDF-1.4 fenced'),
+      'hash-fenced',
+      env,
+      { geminiClient: client },
+    );
+    expect(res.attempts).toBe(1);
+    expect(res.extracted).toEqual(expected);
+  });
+
+  it('classifies SDK ApiError and Node/Undici cause errors cleanly, uses bounded exponential backoff with jitter, distinguishes identical-model retries, and skips retries on non-retryable errors', async () => {
+    // SDK ApiError HTTP status classification
+    expect(classifyGeminiError(new ApiError({ status: 429, message: 'Rate limited' }))).toMatchObject({
+      retryableFallback: true,
+      statusCode: 429,
+      isTimeout: false,
+    });
+    expect(classifyGeminiError(new ApiError({ status: 503, message: 'Service unavailable' }))).toMatchObject({
+      retryableFallback: true,
+      statusCode: 503,
+      isTimeout: false,
+    });
+    expect(classifyGeminiError(new ApiError({ status: 400, message: 'Bad request key=SecretKey99' }))).toEqual({
+      retryableFallback: false,
+      statusCode: 400,
+      isTimeout: false,
+      safeMessage: 'Bad request key=[REDACTED]',
+    });
+
+    // Timeout / Abort / Node-Undici error codes propagated via err.cause
+    const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    expect(classifyGeminiError(abortErr)).toMatchObject({
+      retryableFallback: true,
+      isTimeout: true,
+      statusCode: null,
+    });
+
+    const causeTimeoutErr = new TypeError('request interrupted', {
+      cause: Object.assign(new Error('connect timed out'), { code: 'UND_ERR_CONNECT_TIMEOUT' }),
+    });
+    expect(classifyGeminiError(causeTimeoutErr)).toMatchObject({
+      retryableFallback: true,
+      isTimeout: true,
+      statusCode: null,
+    });
+
+    const causeNetworkErr = new TypeError('upstream socket closed', {
+      cause: { code: 'ECONNRESET' },
+    });
+    expect(classifyGeminiError(causeNetworkErr)).toMatchObject({
+      retryableFallback: true,
+      isTimeout: false,
+      statusCode: null,
+    });
+
+    // Bounded exponential backoff with jitter & cap
+    const d0Min = computeGeminiRetryDelayMs(0, {
+      baseDelayMs: 500,
+      maxDelayMs: 2_000,
+      random: () => 0,
+    });
+    const d0Max = computeGeminiRetryDelayMs(0, {
+      baseDelayMs: 500,
+      maxDelayMs: 2_000,
+      random: () => 1,
+    });
+    const d4Bounded = computeGeminiRetryDelayMs(4, {
+      baseDelayMs: 500,
+      maxDelayMs: 2_000,
+      random: () => 1,
+    });
+    expect(d0Min).toBe(250);
+    expect(d0Max).toBe(500);
+    expect(d4Bounded).toBe(2_000);
+    expect(computeGeminiRetryDelayMs(0, { baseDelayMs: 0, maxDelayMs: 2_000 })).toBe(0);
+
+    // Identical primary and fallback models -> delayed retry using bounded backoff
+    const { db, env } = setupServerDb({
+      GEMINI_MODEL: 'gemini-shared-model',
+      GEMINI_FALLBACK_MODEL: 'gemini-shared-model',
+    });
+    const recordedDelays: number[] = [];
+    const expected = makeRetryBaseExtracted();
+    let callNum = 0;
+
+    const sameModelRecoverClient: GeminiTextClient = {
+      generateContent: () => {
+        callNum += 1;
+        if (callNum === 1) {
+          return Promise.reject(new ApiError({ status: 429, message: 'Slow down' }));
+        }
+        return Promise.resolve(JSON.stringify(expected));
+      },
+    };
+    const delayedRes = await extractInvoiceWithGemini(
+      db,
+      Buffer.from('%PDF-1.4 delayed-retry'),
+      'hash-delayed-retry',
+      env,
+      {
+        geminiClient: sameModelRecoverClient,
+        retry: {
+          baseDelayMs: 250,
+          maxDelayMs: 5_000,
+          random: () => 1,
+          sleep: (ms) => {
+            recordedDelays.push(ms);
+            return Promise.resolve();
+          },
+        },
+      },
+    );
+    expect(recordedDelays).toEqual([250]);
+    expect(delayedRes.retryMode).toBe('delayed_retry');
+    expect(delayedRes.model).toBe('gemini-shared-model');
+
+    // When identical-model delayed retry also fails, error message reports delayed retry (not fallback)
+    const always503Client: GeminiTextClient = {
+      generateContent: () => Promise.reject(new ApiError({ status: 503, message: 'Overloaded' })),
+    };
+    await expect(
+      extractInvoiceWithGemini(db, Buffer.from('%PDF-1.4 fail-both'), 'hash-fail-both', env, {
+        geminiClient: always503Client,
+        retry: {
+          baseDelayMs: 400,
+          maxDelayMs: 2_000,
+          random: () => 1,
+          sleep: (ms) => {
+            recordedDelays.push(ms);
+            return Promise.resolve();
+          },
+        },
+      }),
+    ).rejects.toThrowError(/after delayed retry/i);
+    expect(recordedDelays).toEqual([250, 400]);
+
+    // Non-retryable 400 produces zero sleeps and zero second attempt in both extraction and explanation
+    const nonRetrySleeps: number[] = [];
+    const nonRetryCalls: string[] = [];
+    const nonRetryClient: GeminiTextClient = {
+      generateContent: (req) => {
+        nonRetryCalls.push(req.model);
+        return Promise.reject(new ApiError({ status: 400, message: 'Bad schema request' }));
+      },
+    };
+    await expect(
+      extractInvoiceWithGemini(db, Buffer.from('%PDF-1.4 400'), 'hash-non-retry', env, {
+        geminiClient: nonRetryClient,
+        retry: {
+          baseDelayMs: 500,
+          sleep: (ms) => {
+            nonRetrySleeps.push(ms);
+            return Promise.resolve();
+          },
+        },
+      }),
+    ).rejects.toThrowError(ExtractionError);
+    expect(nonRetryCalls).toHaveLength(1);
+    expect(nonRetrySleeps).toEqual([]);
+
+    const expNonRetry = await generateRunExplanation(
+      {
+        decision: 'Approve',
+        risk_score: 0,
+        decision_reasons: [],
+        vendor_match: { outcome: 'exact_or_alias_match', matched_vendor: SEED_VENDORS[0] ?? null, score: 1, candidates: [], notes: [] },
+        po_match: { outcome: 'found', po: SEED_PURCHASE_ORDERS[0] ?? null, references: ['PO-2026-1001'], notes: [] },
+        normalised: normaliseInvoice(expected),
+        rules: [],
+        billed_lines: [],
+      },
+      env,
+      {
+        geminiClient: nonRetryClient,
+        retry: {
+          baseDelayMs: 500,
+          sleep: (ms) => {
+            nonRetrySleeps.push(ms);
+            return Promise.resolve();
+          },
+        },
+      },
+    );
+    expect(expNonRetry.source).toBe('fallback');
+    expect(nonRetryCalls).toHaveLength(2); // 1 from extraction + 1 from explanation, zero retries
+    expect(nonRetrySleeps).toEqual([]);
   });
 });
