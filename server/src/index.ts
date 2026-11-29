@@ -1,7 +1,10 @@
+import path from 'node:path';
 import { createApp } from './app.js';
-import { loadEnv } from './config/env.js';
+import { loadEnv, REPO_ROOT } from './config/env.js';
 import { ensureDirectoryExists, openDatabase } from './db/connection.js';
 import { verifyDatabaseStartup } from './db/health.js';
+import { runMigrations } from './db/migrations.js';
+import { seedHistoryRunsIfEmpty, seedReferenceData } from './db/seed.js';
 
 function main(): void {
   const env = loadEnv();
@@ -13,9 +16,14 @@ function main(): void {
   ensureDirectoryExists(env.uploadDir);
   const db = openDatabase(env.databasePath);
   const verification = verifyDatabaseStartup(db, env.uploadDir);
+  const appliedMigrations = runMigrations(db);
+  const referenceSeed = seedReferenceData(db);
+  const historySeed = seedHistoryRunsIfEmpty(db, {
+    seedRunsPath: path.join(REPO_ROOT, 'server', 'data', 'seed_runs.json'),
+  });
 
   console.info(
-    `[paypilot] SQLite startup check passed (journalMode=${verification.journalMode}, wal=${String(verification.wal)}, checkedAt=${verification.checkedAt})`,
+    `[paypilot] SQLite ready (journalMode=${verification.journalMode}, wal=${String(verification.wal)}, migrationsApplied=${String(appliedMigrations.length)}, vendorsInserted=${String(referenceSeed.vendorsInserted)}, posInserted=${String(referenceSeed.purchaseOrdersInserted)}, settingsInserted=${String(referenceSeed.settingsInserted)}, historyInserted=${String(historySeed.inserted)})`,
   );
 
   const app = createApp(db, env);

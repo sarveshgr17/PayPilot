@@ -16,8 +16,9 @@
     "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
     "start": "npm run start -w server",
     "typecheck": "npm run build -w shared && npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client",
-    "lint": "eslint shared/src server/src client/src scripts/dev.mjs",
+    "lint": "eslint shared/src server/src server/scripts client/src scripts/dev.mjs",
     "test": "vitest run",
+    "generate-invoices": "npm run generate-invoices -w server",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "devDependencies": {

@@ -1,0 +1,813 @@
+[
+  {
+    "scenario_id": "1",
+    "file_name": "scenario-1.pdf",
+    "vendor_id": "VND-001",
+    "po_id": "PO-2026-1001",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Northstar Industrial Supply Inc",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "420 Industrial Pkwy, Suite 210, Chicago, IL 60607",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "94-3827104",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "NS-2026-1001",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-10-15",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-11-14",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 2000,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": 160,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_rate": {
+        "value": 8,
+        "found": true,
+        "confidence": 1
+      },
+      "total": {
+        "value": 2160,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1001"
+      ],
+      "line_items": [
+        {
+          "description": "Heavy-Duty Torque Wrench Set",
+          "quantity": 10,
+          "unit_price": 120,
+          "amount": 1200
+        },
+        {
+          "description": "Stainless Fastener Assortment Kit",
+          "quantity": 20,
+          "unit_price": 40,
+          "amount": 800
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Approve",
+    "expected_reasons": []
+  },
+  {
+    "scenario_id": "2",
+    "file_name": "scenario-2.pdf",
+    "vendor_id": "VND-002",
+    "po_id": "PO-2026-1002",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Cascade Precision Components LLC",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "1850 Precision Way, Portland, OR 97209",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "47-2910538",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "CPC-2026-204",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-10-18",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-11-17",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 2030,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "tax_rate": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "total": {
+        "value": 2030,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1002"
+      ],
+      "line_items": [
+        {
+          "description": "CNC Machined Aluminum Bracket",
+          "quantity": 25,
+          "unit_price": 80,
+          "amount": 2000
+        },
+        {
+          "description": "Shipping & Handling",
+          "quantity": null,
+          "unit_price": null,
+          "amount": 30
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Approve",
+    "expected_reasons": [
+      "amount_vs_po_tolerance_warn",
+      "cumulative_billing_tolerance_warn"
+    ]
+  },
+  {
+    "scenario_id": "3",
+    "file_name": "scenario-3.pdf",
+    "vendor_id": "VND-003",
+    "po_id": "PO-2026-1003",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "BlueRidge Packaging Solutions Corp",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "910 Commerce Dr, Charlotte, NC 28202",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "81-5039264",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "BRP-2026-309",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-10-22",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-11-21",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 3180,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_rate": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "total": {
+        "value": 3180,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1003"
+      ],
+      "line_items": [
+        {
+          "description": "Corrugated Shipping Cartons 18x14x12",
+          "quantity": 50,
+          "unit_price": 53,
+          "amount": 2650
+        },
+        {
+          "description": "Reinforced Kraft Packing Tape Rolls",
+          "quantity": 20,
+          "unit_price": 26.5,
+          "amount": 530
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Flag for review",
+    "expected_reasons": [
+      "amount_vs_po_exceeded",
+      "cumulative_billing_exceeded",
+      "line_items_vs_po_unit_price_exceeded"
+    ]
+  },
+  {
+    "scenario_id": "4a",
+    "file_name": "scenario-4a.pdf",
+    "vendor_id": "VND-004",
+    "po_id": "PO-2026-1004",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Summit Cloud Infrastructure Ltd",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "100 Market St, Floor 12, San Francisco, CA 94105",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "63-9184720",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "SCI-2026-401",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-10-25",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-11-24",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 4000,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "tax_rate": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "total": {
+        "value": 4000,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1004"
+      ],
+      "line_items": [
+        {
+          "description": "Managed Compute Node Allocation",
+          "quantity": 40,
+          "unit_price": 100,
+          "amount": 4000
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Approve",
+    "expected_reasons": []
+  },
+  {
+    "scenario_id": "4b",
+    "file_name": "scenario-4b.pdf",
+    "vendor_id": "VND-004",
+    "po_id": "PO-2026-1004",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Summit Cloud Infrastructure Ltd",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "100 Market St, Floor 12, San Francisco, CA 94105",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "63-9184720",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "SCI-2026-402",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-11-02",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-12-02",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 3500,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_rate": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "total": {
+        "value": 3500,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1004"
+      ],
+      "line_items": [
+        {
+          "description": "Managed Compute Node Allocation",
+          "quantity": 35,
+          "unit_price": 100,
+          "amount": 3500
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Approve",
+    "expected_reasons": []
+  },
+  {
+    "scenario_id": "4c",
+    "file_name": "scenario-4c.pdf",
+    "vendor_id": "VND-004",
+    "po_id": "PO-2026-1004",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Summit Cloud Infrastructure Ltd",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "100 Market St, Floor 12, San Francisco, CA 94105",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "63-9184720",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "SCI-2026-403",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-11-10",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-12-10",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 3000,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_rate": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "total": {
+        "value": 3000,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1004"
+      ],
+      "line_items": [
+        {
+          "description": "Managed Compute Node Allocation",
+          "quantity": 30,
+          "unit_price": 100,
+          "amount": 3000
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Flag for review",
+    "expected_reasons": [
+      "cumulative_billing_exceeded",
+      "line_items_vs_po_quantity_exceeded"
+    ]
+  },
+  {
+    "scenario_id": "5",
+    "file_name": "scenario-5.pdf",
+    "vendor_id": "VND-001",
+    "po_id": "PO-2026-1001",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Northstar Industrial Supply Inc",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "420 Industrial Pkwy, Suite 210, Chicago, IL 60607",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "94-3827104",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "NS-2026-1001",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-10-15",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-11-14",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 2000,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": 160,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_rate": {
+        "value": 8,
+        "found": true,
+        "confidence": 1
+      },
+      "total": {
+        "value": 2160,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1001"
+      ],
+      "line_items": [
+        {
+          "description": "Heavy-Duty Torque Wrench Set",
+          "quantity": 10,
+          "unit_price": 120,
+          "amount": 1200
+        },
+        {
+          "description": "Stainless Fastener Assortment Kit",
+          "quantity": 20,
+          "unit_price": 40,
+          "amount": 800
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Reject",
+    "expected_reasons": [
+      "duplicate_exact"
+    ]
+  },
+  {
+    "scenario_id": "6",
+    "file_name": "scenario-6.pdf",
+    "vendor_id": "VND-006",
+    "po_id": "PO-2026-1005",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Redwood Office Equipment Inc",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "315 Redwood Ave, Austin, TX 78701",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "72-9405813",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "invoice_date": {
+        "value": "2026-11-12",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-12-12",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 2000,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_rate": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "total": {
+        "value": 2000,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1005"
+      ],
+      "line_items": [
+        {
+          "description": "Ergonomic Task Chair Model R4",
+          "quantity": 8,
+          "unit_price": 250,
+          "amount": 2000
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Request info",
+    "expected_reasons": [
+      "required_fields_missing"
+    ]
+  },
+  {
+    "scenario_id": "7",
+    "file_name": "scenario-7.pdf",
+    "vendor_id": "VND-005",
+    "po_id": "PO-2026-1006",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Harborview Logistics Services Co",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "740 Harbor Blvd, Seattle, WA 98134",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "35-8471920",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "HLS-2026-701",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-11-16",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-12-16",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 1800,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "tax_rate": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "total": {
+        "value": 1800,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [],
+      "line_items": [
+        {
+          "description": "Regional Freight Pallet Handling",
+          "quantity": 12,
+          "unit_price": 150,
+          "amount": 1800
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Request info",
+    "expected_reasons": [
+      "required_fields_missing",
+      "po_missing"
+    ]
+  },
+  {
+    "scenario_id": "8",
+    "file_name": "scenario-8.pdf",
+    "vendor_id": null,
+    "po_id": "PO-2026-1007",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Horison Semicon Supply Inc",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_address": {
+        "value": "880 Silicon Valley Blvd, San Jose, CA 95110",
+        "found": true,
+        "confidence": 1
+      },
+      "vendor_tax_id": {
+        "value": "51-8299999",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_number": {
+        "value": "HSP-2026-801",
+        "found": true,
+        "confidence": 1
+      },
+      "invoice_date": {
+        "value": "2026-11-20",
+        "found": true,
+        "confidence": 1
+      },
+      "due_date": {
+        "value": "2026-12-20",
+        "found": true,
+        "confidence": 1
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 1
+      },
+      "subtotal": {
+        "value": 3000,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_amount": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "tax_rate": {
+        "value": 0,
+        "found": true,
+        "confidence": 1
+      },
+      "total": {
+        "value": 3000,
+        "found": true,
+        "confidence": 1
+      },
+      "po_references": [
+        "PO-2026-1007"
+      ],
+      "line_items": [
+        {
+          "description": "Industrial Microcontroller Array",
+          "quantity": 40,
+          "unit_price": 75,
+          "amount": 3000
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Flag for review",
+    "expected_reasons": [
+      "vendor_lookalike"
+    ]
+  }
+]

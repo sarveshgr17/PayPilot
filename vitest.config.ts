@@ -8,7 +8,11 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['shared/src/**/*.test.ts', 'server/src/**/*.test.ts'],
+    include: [
+      'shared/src/**/*.test.ts',
+      'server/src/**/*.test.ts',
+      'server/scripts/**/*.test.ts',
+    ],
     environment: 'node',
   },
 });
