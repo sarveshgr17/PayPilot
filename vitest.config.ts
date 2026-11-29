@@ -12,6 +12,7 @@ export default defineConfig({
       'shared/src/**/*.test.ts',
       'server/src/**/*.test.ts',
       'server/scripts/**/*.test.ts',
+      'client/src/**/*.test.ts',
     ],
     environment: 'node',
   },

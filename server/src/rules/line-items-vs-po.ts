@@ -157,18 +157,21 @@ export function evalLineItemsVsPo(ctx: RuleEvaluationContext): LineItemsVsPoOutp
   );
 
   for (const line of invoice.line_items) {
-    const extraKeyword = matchExtraChargeKeyword(line.description);
-    if (extraKeyword !== null) {
-      extraCharges.push({
-        description: line.description,
-        keyword: extraKeyword,
-        amount_cents: line.amount_cents,
-      });
-      continue;
-    }
-
     const match = matchOrdinaryLineToPo(line.description_norm, po.line_items);
     if (!match.poLine) {
+      // Only treat as an extra charge when the line does not match or collide with ordinary PO lines.
+      if (match.method === 'none') {
+        const extraKeyword = matchExtraChargeKeyword(line.description);
+        if (extraKeyword !== null) {
+          extraCharges.push({
+            description: line.description,
+            keyword: extraKeyword,
+            amount_cents: line.amount_cents,
+          });
+          continue;
+        }
+      }
+
       issues.push(`${line.description}: ${match.reason ?? 'unmatched'}`);
       lineMatches.push({
         description: line.description,
@@ -185,6 +188,8 @@ export function evalLineItemsVsPo(ctx: RuleEvaluationContext): LineItemsVsPoOutp
 
     if (line.unit_price_e4 === null) {
       issues.push(`${line.description}: missing unit price`);
+    } else if (!Number.isFinite(line.unit_price_e4) || line.unit_price_e4 < 0) {
+      issues.push(`${line.description}: unit price must be a finite non-negative amount`);
     } else if (line.unit_price_e4 > unitCapE4) {
       issues.push(
         `${line.description}: unit price (${String(line.unit_price_e4)} e4) exceeds cap (${String(unitCapE4)} e4)`,
@@ -192,8 +197,13 @@ export function evalLineItemsVsPo(ctx: RuleEvaluationContext): LineItemsVsPoOutp
     }
 
     let quantityNote: string | null = null;
+    let validQuantity: number | null = line.quantity;
     if (line.quantity === null) {
       quantityNote = 'Null quantity; quantity check skipped for this line';
+    } else if (!Number.isFinite(line.quantity) || line.quantity <= 0) {
+      issues.push(`${line.description}: quantity must be a finite positive number`);
+      quantityNote = 'Invalid non-positive quantity';
+      validQuantity = null;
     } else {
       aggregatedQtyByPoLine.set(
         poLine.line_number,
@@ -203,7 +213,7 @@ export function evalLineItemsVsPo(ctx: RuleEvaluationContext): LineItemsVsPoOutp
 
     billedLines.push({
       po_line_number: poLine.line_number,
-      quantity: line.quantity,
+      quantity: validQuantity,
       amount_cents: line.amount_cents,
     });
 

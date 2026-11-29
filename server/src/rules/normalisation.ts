@@ -71,7 +71,32 @@ const SCALE_NUMBERS: Record<string, number> = {
   million: 1_000_000,
 };
 
-const DIRECT_ISO_CURRENCY_REGEX = /^[A-Z]{3}$/;
+const VALID_ISO_4217_CURRENCIES: ReadonlySet<string> = new Set(
+  Intl.supportedValuesOf('currency'),
+);
+
+const DIRECT_SYMBOL_CURRENCY_MAP: Readonly<Record<string, string>> = {
+  $: 'USD',
+  US$: 'USD',
+  '€': 'EUR',
+  '£': 'GBP',
+  '₹': 'INR',
+  RS: 'INR',
+  'RS.': 'INR',
+  C$: 'CAD',
+  CA$: 'CAD',
+  A$: 'AUD',
+  AU$: 'AUD',
+};
+
+const CODE_COMPATIBLE_SYMBOLS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  USD: ['$'],
+  EUR: ['€'],
+  GBP: ['£'],
+  INR: ['₹', 'RS', 'RS.'],
+  CAD: ['$', 'C$', 'CA$'],
+  AUD: ['$', 'A$', 'AU$'],
+};
 
 export function normalizeDescription(description: string): string {
   return description
@@ -105,11 +130,66 @@ function trimField<T>(field: { value: T | null; found: boolean; confidence: numb
   return { ...field };
 }
 
-function moneyToCents(field: { value: number | null; found: boolean }): number | null {
-  if (!field.found || field.value === null || !Number.isFinite(field.value)) {
+/**
+ * Deterministically scale a finite decimal number to a rounded integer (round half away from zero)
+ * using its canonical base-10 decimal representation to avoid IEEE-754 half-cent drift (e.g. 1.005 -> 101).
+ */
+export function roundScaledDecimal(
+  value: number | null,
+  decimals: number,
+): number | null {
+  if (value === null || !Number.isFinite(value)) {
     return null;
   }
-  return Math.round(field.value * 100);
+  if (value === 0) {
+    return 0;
+  }
+
+  const sign = value < 0 ? -1 : 1;
+  const match = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(
+    value.toString(),
+  );
+  if (!match) {
+    return Math.round(value * 10 ** decimals);
+  }
+
+  const intPart = match[2] ?? '0';
+  const fracPart = match[3] ?? '';
+  const expPart = match[4] ? Number(match[4]) : 0;
+  const digits = `${intPart}${fracPart}`;
+  const shift = expPart - fracPart.length + decimals;
+
+  let roundedMagnitude: number;
+  if (shift >= 0) {
+    roundedMagnitude = Number(`${digits}${'0'.repeat(shift)}`);
+  } else {
+    const fracDigitsCount = -shift;
+    const padded = digits.padStart(fracDigitsCount + 1, '0');
+    const splitIndex = padded.length - fracDigitsCount;
+    const wholeDigits = padded.slice(0, splitIndex);
+    const firstDroppedDigit = Number(padded[splitIndex] ?? '0');
+    const increment = firstDroppedDigit >= 5 ? 1 : 0;
+    roundedMagnitude = Number(wholeDigits) + increment;
+  }
+
+  if (roundedMagnitude === 0) {
+    return 0;
+  }
+  return sign * roundedMagnitude;
+}
+
+/**
+ * Deterministically convert an extracted numeric monetary amount to integer cents.
+ */
+export function toIntegerCents(value: number | null): number | null {
+  return roundScaledDecimal(value, 2);
+}
+
+function moneyToCents(field: { value: number | null; found: boolean }): number | null {
+  if (!field.found) {
+    return null;
+  }
+  return toIntegerCents(field.value);
 }
 
 function formatValidIsoDate(year: number, month: number, day: number): string | null {
@@ -146,8 +226,8 @@ export function parseDeterministicDate(
     return { iso: null, ambiguous: false };
   }
 
-  // 1. ISO YYYY-MM-DD
-  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
+  // 1. ISO YYYY-MM-DD or unambiguous YYYY/MM/DD
+  const isoMatch = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(trimmed);
   if (isoMatch) {
     const iso = formatValidIsoDate(
       Number(isoMatch[1]),
@@ -157,8 +237,8 @@ export function parseDeterministicDate(
     return iso ? { iso, ambiguous: false } : { iso: null, ambiguous: true };
   }
 
-  // 2. Named month formats: "Nov 10, 2026", "10 Nov 2026", "2026-Nov-10"
-  const mdyNamed = /^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(trimmed);
+  // 2. Named month formats: "Nov 10, 2026", "Nov 10th, 2026", "10th Nov 2026", "2026-Nov-10"
+  const mdyNamed = /^([A-Za-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i.exec(trimmed);
   if (mdyNamed) {
     const month = MONTH_MAP[mdyNamed[1]?.toLowerCase() ?? ''];
     if (month !== undefined) {
@@ -167,7 +247,8 @@ export function parseDeterministicDate(
     }
   }
 
-  const dmyNamed = /^(\d{1,2})[\s-]+([A-Za-z]+)\.?,?[\s-]+(\d{4})$/.exec(trimmed);
+  const dmyNamed =
+    /^(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]+)\.?,?[\s-]+(\d{4})$/i.exec(trimmed);
   if (dmyNamed) {
     const month = MONTH_MAP[dmyNamed[2]?.toLowerCase() ?? ''];
     if (month !== undefined) {
@@ -176,7 +257,8 @@ export function parseDeterministicDate(
     }
   }
 
-  const ymdNamed = /^(\d{4})[\s-]+([A-Za-z]+)[\s-]+(\d{1,2})$/.exec(trimmed);
+  const ymdNamed =
+    /^(\d{4})[\s-]+([A-Za-z]+)[\s-]+(\d{1,2})(?:st|nd|rd|th)?$/i.exec(trimmed);
   if (ymdNamed) {
     const month = MONTH_MAP[ymdNamed[2]?.toLowerCase() ?? ''];
     if (month !== undefined) {
@@ -243,7 +325,8 @@ export function normalizePoReference(raw: string): string {
 }
 
 /**
- * Normalize currency string or recognized symbol without inferring missing currency.
+ * Normalize valid ISO 4217 currency codes, recognized symbols, and unambiguous
+ * code-plus-symbol pairs without inferring a missing or unknown currency.
  */
 export function normalizeCurrency(raw: string | null, found: boolean): string | null {
   if (!found || raw === null) {
@@ -255,42 +338,47 @@ export function normalizeCurrency(raw: string | null, found: boolean): string | 
   }
 
   const upper = trimmed.toUpperCase();
-  if (DIRECT_ISO_CURRENCY_REGEX.test(upper)) {
-    return upper;
+  if (/^[A-Z]{3}$/.test(upper)) {
+    return VALID_ISO_4217_CURRENCIES.has(upper) ? upper : null;
   }
 
-  if (upper === '$' || upper === 'US$' || upper === 'USD$' || upper === '$ USD') {
-    return 'USD';
+  const directSymbolMatch = DIRECT_SYMBOL_CURRENCY_MAP[upper];
+  if (directSymbolMatch) {
+    return directSymbolMatch;
   }
-  if (trimmed === '€' || upper === 'EUR€') {
-    return 'EUR';
-  }
-  if (trimmed === '£' || upper === 'GBP£') {
-    return 'GBP';
-  }
-  if (trimmed === '₹' || upper === 'RS' || upper === 'RS.') {
-    return 'INR';
-  }
-  if (upper === 'C$' || upper === 'CA$') {
-    return 'CAD';
-  }
-  if (upper === 'A$' || upper === 'AU$') {
-    return 'AUD';
+
+  const suffixMatch = /^([A-Z]{3})\s*(?:\(\s*([^()]+?)\s*\)|([^()\s]+))$/.exec(upper);
+  const prefixMatch = /^(?:\(\s*([^()]+?)\s*\)|([^()\s]+))\s*([A-Z]{3})$/.exec(upper);
+  const code = suffixMatch?.[1] ?? prefixMatch?.[3] ?? null;
+  const symbolToken = (
+    suffixMatch?.[2] ??
+    suffixMatch?.[3] ??
+    prefixMatch?.[1] ??
+    prefixMatch?.[2] ??
+    ''
+  ).trim();
+
+  if (code !== null && VALID_ISO_4217_CURRENCIES.has(code)) {
+    const allowedSymbols = CODE_COMPATIBLE_SYMBOLS[code];
+    if (allowedSymbols?.includes(symbolToken)) {
+      return code;
+    }
   }
 
   return null;
 }
 
 function parseNumericMoneyStringToCents(raw: string): number | null {
-  const cleaned = raw.replace(/[$€£₹,\s]/g, '').trim();
+  const withoutCurrencyTokens = raw
+    .replace(/(?<![A-Za-z])([A-Za-z]{3})(?![A-Za-z])/g, (token) =>
+      VALID_ISO_4217_CURRENCIES.has(token.toUpperCase()) ? '' : token,
+    )
+    .trim();
+  const cleaned = withoutCurrencyTokens.replace(/[$€£₹,\s]/g, '').trim();
   if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) {
     return null;
   }
-  const num = Number(cleaned);
-  if (!Number.isFinite(num)) {
-    return null;
-  }
-  return Math.round(num * 100);
+  return toIntegerCents(Number(cleaned));
 }
 
 function parseEnglishIntegerWords(tokens: string[]): number | null {
@@ -489,11 +577,8 @@ export function normaliseInvoice(extracted: ExtractedInvoice): NormalisedInvoice
       unit_price: item.unit_price,
       amount: item.amount,
       description_norm: normalizeDescription(trimmedDesc),
-      unit_price_e4:
-        item.unit_price !== null && Number.isFinite(item.unit_price)
-          ? Math.round(item.unit_price * 10_000)
-          : null,
-      amount_cents: Math.round(item.amount * 100),
+      unit_price_e4: roundScaledDecimal(item.unit_price, 4),
+      amount_cents: toIntegerCents(item.amount) ?? Number.NaN,
     };
   });
 

@@ -61,7 +61,7 @@ describe('Phase 0 foundation', () => {
     const env = loadEnv({});
     expect(env.port).toBe(3001);
     expect(env.geminiModel).toBe('gemini-3.8-flash');
-    expect(env.geminiFallbackModel).toBe('gemini-3.6-flash');
+    expect(env.geminiFallbackModel).toBe('gemini-3.8-flash');
     expect(env.databasePath.endsWith(path.join('server', 'data', 'app.db'))).toBe(true);
     expect(env.uploadDir.endsWith(path.join('server', 'data', 'uploads'))).toBe(true);
 
@@ -132,7 +132,7 @@ describe('Phase 0 foundation', () => {
     expect(body.wal).toBe(true);
     expect(body.models).toEqual({
       primary: 'gemini-3.8-flash',
-      fallback: 'gemini-3.6-flash',
+      fallback: 'gemini-3.8-flash',
     });
 
     const spaRes = await fetch(`${srv.baseUrl}/runs/demo`);

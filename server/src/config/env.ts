@@ -21,7 +21,7 @@ const EnvSchema = z.object({
   DATABASE_PATH: z.string().min(1).default('./server/data/app.db'),
   UPLOAD_DIR: z.string().min(1).default('./server/data/uploads'),
   GEMINI_MODEL: z.string().min(1).default('gemini-3.8-flash'),
-  GEMINI_FALLBACK_MODEL: z.string().min(1).default('gemini-3.6-flash'),
+  GEMINI_FALLBACK_MODEL: z.string().min(1).default('gemini-3.8-flash'),
   GEMINI_API_KEY: z.string().optional(),
   DEMO_MODE: z
     .string()

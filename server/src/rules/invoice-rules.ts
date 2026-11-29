@@ -185,6 +185,19 @@ export function evalLineItemsSum(ctx: RuleEvaluationContext): RuleResult {
   const tol = settings.tax_rounding_tolerance_cents;
 
   if (invoice.line_items.length === 0 || invoice.subtotal_cents === null) {
+    if (invoice.total_cents === null) {
+      return buildSkippedRule(
+        'line_items_sum',
+        'Line Items Sum',
+        'Line items, subtotal, and total unavailable; handled by required_fields',
+        {
+          line_count: invoice.line_items.length,
+          subtotal_cents: invoice.subtotal_cents,
+          total_cents: invoice.total_cents,
+        },
+      );
+    }
+
     return buildRuleResult(
       'line_items_sum',
       'Line Items Sum',

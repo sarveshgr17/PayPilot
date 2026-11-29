@@ -2,6 +2,8 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+.DS_Store
+*.log
 
 .env
 .env.*
@@ -10,4 +12,5 @@ coverage/
 server/data/*.db
 server/data/*.db-wal
 server/data/*.db-shm
+server/data/*.db-journal
 server/data/uploads/

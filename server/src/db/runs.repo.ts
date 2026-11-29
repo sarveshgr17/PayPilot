@@ -86,6 +86,10 @@ export interface UpdateRunInput {
   completed_at?: string | null;
 }
 
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&');
+}
+
 export interface ListRunsFilters {
   decision?: Decision;
   status?: RunStatus;
@@ -338,8 +342,11 @@ export function listRuns(
     params.push(filters.status);
   }
   if (filters.vendor) {
-    clauses.push('(vendor_id = ? OR LOWER(COALESCE(vendor_name_norm, \'\')) LIKE ?)');
-    params.push(filters.vendor, `%${filters.vendor.toLowerCase()}%`);
+    const pattern = `%${escapeLikePattern(filters.vendor.toLowerCase())}%`;
+    clauses.push(
+      `(vendor_id = ? OR LOWER(COALESCE(vendor_name_norm, '')) LIKE ? ESCAPE '\\')`,
+    );
+    params.push(filters.vendor, pattern);
   }
   if (filters.dateFrom) {
     clauses.push('created_at >= ?');
@@ -350,9 +357,9 @@ export function listRuns(
     params.push(filters.dateTo);
   }
   if (filters.search) {
-    const pattern = `%${filters.search.toLowerCase()}%`;
+    const pattern = `%${escapeLikePattern(filters.search.toLowerCase())}%`;
     clauses.push(
-      `(LOWER(id) LIKE ? OR LOWER(file_name) LIKE ? OR LOWER(COALESCE(invoice_number_norm, '')) LIKE ? OR LOWER(COALESCE(vendor_name_norm, '')) LIKE ? OR LOWER(COALESCE(po_id, '')) LIKE ?)`,
+      `(LOWER(id) LIKE ? ESCAPE '\\' OR LOWER(file_name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(invoice_number_norm, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(vendor_name_norm, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(po_id, '')) LIKE ? ESCAPE '\\')`,
     );
     params.push(pattern, pattern, pattern, pattern, pattern);
   }
@@ -426,10 +433,10 @@ export function getRunStats(db: SqliteDb): RunStats {
          SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_runs,
          SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_runs,
          SUM(CASE WHEN status IN ('queued', 'running') THEN 1 ELSE 0 END) AS active_runs,
-         SUM(CASE WHEN decision = 'Approve' THEN 1 ELSE 0 END) AS approve_count,
-         SUM(CASE WHEN decision = 'Flag for review' THEN 1 ELSE 0 END) AS flag_count,
-         SUM(CASE WHEN decision = 'Reject' THEN 1 ELSE 0 END) AS reject_count,
-         SUM(CASE WHEN decision = 'Request info' THEN 1 ELSE 0 END) AS request_info_count
+         SUM(CASE WHEN status = 'completed' AND decision = 'Approve' THEN 1 ELSE 0 END) AS approve_count,
+         SUM(CASE WHEN status = 'completed' AND decision = 'Flag for review' THEN 1 ELSE 0 END) AS flag_count,
+         SUM(CASE WHEN status = 'completed' AND decision = 'Reject' THEN 1 ELSE 0 END) AS reject_count,
+         SUM(CASE WHEN status = 'completed' AND decision = 'Request info' THEN 1 ELSE 0 END) AS request_info_count
        FROM runs`,
     )
     .get() as {

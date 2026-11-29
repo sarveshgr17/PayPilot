@@ -24,8 +24,11 @@ import {
   matchPurchaseOrder,
   matchVendor,
   normaliseInvoice,
+  normalizeCurrency,
   parseDeterministicDate,
   parseEnglishCurrencyToCents,
+  roundScaledDecimal,
+  toIntegerCents,
 } from '../rules/index.js';
 
 const FIXED_AS_OF = '2026-11-28';
@@ -170,6 +173,76 @@ describe('Phase 3 deterministic rules engine', () => {
       expect(norm.subtotal_cents).toBe(1999);
       expect(norm.line_items[0]?.unit_price_e4).toBe(125);
       expect(norm.line_items[0]?.amount_cents).toBe(1250);
+    });
+
+    it('validates ISO 4217 currency codes, symbols, and invalid/missing currencies', () => {
+      expect(normalizeCurrency('USD', true)).toBe('USD');
+      expect(normalizeCurrency('eur', true)).toBe('EUR');
+      expect(normalizeCurrency('GBP', true)).toBe('GBP');
+      expect(normalizeCurrency('INR', true)).toBe('INR');
+
+      expect(normalizeCurrency('TBD', true)).toBeNull();
+      expect(normalizeCurrency('UNK', true)).toBeNull();
+      expect(normalizeCurrency('XXX', true)).toBeNull();
+      expect(normalizeCurrency('XTS', true)).toBeNull();
+
+      expect(normalizeCurrency(null, false)).toBeNull();
+      expect(normalizeCurrency('', true)).toBeNull();
+      expect(normalizeCurrency('   ', true)).toBeNull();
+
+      expect(normalizeCurrency('USD$', true)).toBe('USD');
+      expect(normalizeCurrency('$ USD', true)).toBe('USD');
+      expect(normalizeCurrency('USD ($)', true)).toBe('USD');
+      expect(normalizeCurrency('EUR (€)', true)).toBe('EUR');
+      expect(normalizeCurrency('£ GBP', true)).toBe('GBP');
+      expect(normalizeCurrency('INR (₹)', true)).toBe('INR');
+      expect(normalizeCurrency('EUR ($)', true)).toBeNull();
+
+      const tbdResult = evaluateInvoiceDeterministic(
+        makeBaseExtracted({ currency: { value: 'TBD', found: true, confidence: 0.99 } }),
+        {
+          vendors: SEED_VENDORS,
+          purchaseOrders: SEED_PURCHASE_ORDERS,
+          settings: DEFAULT_SETTINGS,
+          asOf: FIXED_AS_OF,
+        },
+      );
+      expect(tbdResult.normalised.currency_iso).toBeNull();
+      expect(tbdResult.rules.find((r) => r.id === 'required_fields')?.status).toBe('fail');
+      expect(tbdResult.decision).toBe('Request info');
+    });
+
+    it('converts decimal amounts to integer cents deterministically without half-cent drift', () => {
+      expect(toIntegerCents(1.005)).toBe(101);
+      expect(toIntegerCents(2.675)).toBe(268);
+      expect(toIntegerCents(19.99)).toBe(1999);
+      expect(toIntegerCents(0.01)).toBe(1);
+      expect(toIntegerCents(2160)).toBe(216_000);
+      expect(toIntegerCents(-19.99)).toBe(-1999);
+      expect(toIntegerCents(-1.005)).toBe(-101);
+      expect(Object.is(toIntegerCents(0), 0)).toBe(true);
+      expect(Object.is(toIntegerCents(-0), 0)).toBe(true);
+      expect(toIntegerCents(null)).toBeNull();
+      expect(toIntegerCents(Number.NaN)).toBeNull();
+      expect(toIntegerCents(Number.POSITIVE_INFINITY)).toBeNull();
+      expect(toIntegerCents(Number.NEGATIVE_INFINITY)).toBeNull();
+      expect(roundScaledDecimal(0.00015, 4)).toBe(2);
+
+      const norm = normaliseInvoice(
+        makeBaseExtracted({
+          subtotal: { value: 1.005, found: true, confidence: 0.99 },
+          tax_amount: { value: 2.675, found: true, confidence: 0.99 },
+          total: { value: 3.68, found: true, confidence: 0.99 },
+          line_items: [
+            { description: 'Precision Item', quantity: 1, unit_price: 1.005, amount: 1.005 },
+          ],
+        }),
+      );
+      expect(norm.subtotal_cents).toBe(101);
+      expect(norm.tax_cents).toBe(268);
+      expect(norm.total_cents).toBe(368);
+      expect(norm.line_items[0]?.amount_cents).toBe(101);
+      expect(norm.line_items[0]?.unit_price_e4).toBe(10_050);
     });
 
     it('applies PO-collision guard using canonical PO reference comparison', () => {
@@ -588,6 +661,92 @@ describe('Phase 3 deterministic rules engine', () => {
       expect(aggExcess.rules.find((r) => r.id === 'line_items_vs_po')?.status).toBe('fail');
       expect(aggExcess.decision).toBe('Flag for review');
       expect(aggExcess.billed_lines).toHaveLength(2);
+
+      // Ordinary PO lines containing extra-charge keywords (e.g. "Shipping", "Freight", "Handling")
+      // must match the PO line first instead of being skipped as extra charges.
+      const po1003ExactOk = evaluateInvoiceDeterministic(
+        makeBaseExtracted({
+          vendor_name: { value: 'BlueRidge Packaging Solutions Corp', found: true, confidence: 0.99 },
+          vendor_tax_id: { value: '81-5039264', found: true, confidence: 0.99 },
+          po_references: ['PO-2026-1003'],
+          subtotal: { value: 3000, found: true, confidence: 0.99 },
+          tax_amount: { value: 0, found: true, confidence: 0.99 },
+          total: { value: 3000, found: true, confidence: 0.99 },
+          line_items: [
+            { description: 'Corrugated Shipping Cartons 18x14x12', quantity: 50, unit_price: 50, amount: 2500 },
+            { description: 'Reinforced Kraft Packing Tape Rolls', quantity: 20, unit_price: 25, amount: 500 },
+          ],
+        }),
+        { vendors: SEED_VENDORS, purchaseOrders: SEED_PURCHASE_ORDERS, settings: DEFAULT_SETTINGS, asOf: FIXED_AS_OF },
+      );
+      const po1003LineRule = po1003ExactOk.rules.find((r) => r.id === 'line_items_vs_po');
+      expect(po1003LineRule?.status).toBe('pass');
+      expect(po1003LineRule?.evidence?.extra_charges).toEqual([]);
+      expect(po1003ExactOk.billed_lines).toEqual([
+        { po_line_number: 1, quantity: 50, amount_cents: 250_000 },
+        { po_line_number: 2, quantity: 20, amount_cents: 50_000 },
+      ]);
+
+      // PO-2026-1003 line 1 ("Corrugated Shipping Cartons 18x14x12") still undergoes unit-price validation
+      const po1003CartonOverpriced = evaluateInvoiceDeterministic(
+        makeBaseExtracted({
+          vendor_name: { value: 'BlueRidge Packaging Solutions Corp', found: true, confidence: 0.99 },
+          vendor_tax_id: { value: '81-5039264', found: true, confidence: 0.99 },
+          po_references: ['PO-2026-1003'],
+          subtotal: { value: 53, found: true, confidence: 0.99 },
+          tax_amount: { value: 0, found: true, confidence: 0.99 },
+          total: { value: 53, found: true, confidence: 0.99 },
+          line_items: [
+            { description: 'Corrugated Shipping Cartons 18x14x12', quantity: 1, unit_price: 53, amount: 53 },
+          ],
+        }),
+        { vendors: SEED_VENDORS, purchaseOrders: SEED_PURCHASE_ORDERS, settings: DEFAULT_SETTINGS, asOf: FIXED_AS_OF },
+      );
+      const cartonRule = po1003CartonOverpriced.rules.find((r) => r.id === 'line_items_vs_po');
+      expect(cartonRule?.status).toBe('fail');
+      expect(cartonRule?.evidence?.extra_charges).toEqual([]);
+      expect(po1003CartonOverpriced.decision).toBe('Flag for review');
+
+      // PO-2026-1006 ("Regional Freight Pallet Handling") matches ordinary PO line 1 while genuine extra charges still exclude
+      const po1006WithExtra = evaluateInvoiceDeterministic(
+        makeBaseExtracted({
+          vendor_name: { value: 'Harborview Logistics Services Co', found: true, confidence: 0.99 },
+          vendor_tax_id: { value: '35-8471920', found: true, confidence: 0.99 },
+          po_references: ['PO-2026-1006'],
+          subtotal: { value: 1825, found: true, confidence: 0.99 },
+          tax_amount: { value: 0, found: true, confidence: 0.99 },
+          total: { value: 1825, found: true, confidence: 0.99 },
+          line_items: [
+            { description: 'Regional Freight Pallet Handling', quantity: 12, unit_price: 150, amount: 1800 },
+            { description: 'Shipping & Handling', quantity: null, unit_price: null, amount: 25 },
+          ],
+        }),
+        { vendors: SEED_VENDORS, purchaseOrders: SEED_PURCHASE_ORDERS, settings: DEFAULT_SETTINGS, asOf: FIXED_AS_OF },
+      );
+      const po1006Rule = po1006WithExtra.rules.find((r) => r.id === 'line_items_vs_po');
+      expect(po1006Rule?.status).toBe('pass');
+      expect(po1006Rule?.evidence?.extra_charges).toEqual([
+        { description: 'Shipping & Handling', keyword: 'shipping', amount_cents: 2500 },
+      ]);
+      expect(po1006WithExtra.billed_lines).toEqual([
+        { po_line_number: 1, quantity: 12, amount_cents: 180_000 },
+      ]);
+
+      const po1006OverQty = evaluateInvoiceDeterministic(
+        makeBaseExtracted({
+          vendor_name: { value: 'Harborview Logistics Services Co', found: true, confidence: 0.99 },
+          vendor_tax_id: { value: '35-8471920', found: true, confidence: 0.99 },
+          po_references: ['PO-2026-1006'],
+          subtotal: { value: 1950, found: true, confidence: 0.99 },
+          tax_amount: { value: 0, found: true, confidence: 0.99 },
+          total: { value: 1950, found: true, confidence: 0.99 },
+          line_items: [
+            { description: 'Regional Freight Pallet Handling', quantity: 13, unit_price: 150, amount: 1950 },
+          ],
+        }),
+        { vendors: SEED_VENDORS, purchaseOrders: SEED_PURCHASE_ORDERS, settings: DEFAULT_SETTINGS, asOf: FIXED_AS_OF },
+      );
+      expect(po1006OverQty.rules.find((r) => r.id === 'line_items_vs_po')?.status).toBe('fail');
     });
 
     it('handles duplicate detection across matched/unmatched vendors, null safety, and 7-day recurring window', () => {
@@ -802,15 +961,109 @@ describe('Phase 3 deterministic rules engine', () => {
           expect(result.risk_score).toBe(20);
         }
 
+        if (entry.scenario_id === '3') {
+          const lineRule = result.rules.find((r) => r.id === 'line_items_vs_po');
+          expect(lineRule?.status).toBe('fail');
+          expect(lineRule?.evidence?.extra_charges).toEqual([]);
+          expect(lineRule?.evidence?.line_matches).toEqual([
+            expect.objectContaining({
+              description: 'Corrugated Shipping Cartons 18x14x12',
+              matched_po_line: 1,
+              method: 'exact',
+              unit_price_e4: 530_000,
+              po_unit_price_e4: 500_000,
+              unit_price_cap_e4: 510_000,
+            }),
+            expect.objectContaining({
+              description: 'Reinforced Kraft Packing Tape Rolls',
+              matched_po_line: 2,
+              method: 'exact',
+              unit_price_e4: 265_000,
+              po_unit_price_e4: 250_000,
+              unit_price_cap_e4: 255_000,
+            }),
+          ]);
+          expect(lineRule?.evidence?.issues).toEqual([
+            expect.stringContaining('Corrugated Shipping Cartons 18x14x12'),
+            expect.stringContaining('Reinforced Kraft Packing Tape Rolls'),
+          ]);
+          expect(result.billed_lines).toEqual([
+            { po_line_number: 1, quantity: 50, amount_cents: 265_000 },
+            { po_line_number: 2, quantity: 20, amount_cents: 53_000 },
+          ]);
+          expect(result.decision_reasons.map((r) => r.signal_id)).toEqual([
+            'amount_vs_po_exceeded',
+            'line_items_vs_po_failed',
+            'cumulative_billing_exceeded',
+          ]);
+        }
+
+        if (entry.scenario_id === '4c') {
+          const cumRule = result.rules.find((r) => r.id === 'cumulative_billing');
+          expect(cumRule?.status).toBe('fail');
+          expect(cumRule?.evidence).toEqual(
+            expect.objectContaining({
+              po_id: 'PO-2026-1004',
+              po_total_cents: 1_000_000,
+              po_cap_cents: 1_020_000,
+              prior_billed_cents: 750_000,
+              current_invoice_cents: 300_000,
+              projected_billed_cents: 1_050_000,
+              remaining_balance_cents: -50_000,
+            }),
+          );
+          expect(
+            (cumRule?.evidence?.prior_ledger as Array<{ run_id: string }> | undefined)?.map(
+              (l) => l.run_id,
+            ),
+          ).toEqual([runIdsByScenario['4a'], runIdsByScenario['4b']]);
+
+          const lineRule = result.rules.find((r) => r.id === 'line_items_vs_po');
+          expect(lineRule?.status).toBe('fail');
+          expect(lineRule?.evidence?.quantity_checks).toEqual([
+            {
+              po_line_number: 1,
+              po_quantity: 100,
+              prior_billed_quantity: 75,
+              remaining_quantity: 25,
+              invoice_aggregated_quantity: 30,
+            },
+          ]);
+          expect(result.billed_lines).toEqual([
+            { po_line_number: 1, quantity: 30, amount_cents: 300_000 },
+          ]);
+        }
+
         if (entry.scenario_id === '5') {
           const dupRule = result.rules.find((r) => r.id === 'duplicate_detection');
           expect(dupRule?.status).toBe('fail');
+          expect(dupRule?.evidence?.match_type).toBe('exact');
           expect(dupRule?.evidence?.matched_run_id).toBe(runIdsByScenario['1']);
+          expect(dupRule?.evidence?.matched_run_ids).toContain(runIdsByScenario['1']);
+          expect(result.decision_reasons.map((r) => r.signal_id)).toEqual([
+            'duplicate_exact',
+            'line_items_vs_po_failed',
+            'cumulative_billing_exceeded',
+          ]);
+          expect(result.risk_score).toBe(100);
         }
 
         if (entry.scenario_id === '8') {
           expect(result.vendor_match.outcome).toBe('lookalike');
-          expect(result.vendor_match.candidates[0]?.vendor_id).toBe('VND-007');
+          expect(result.vendor_match.matched_vendor).toBeNull();
+          expect(result.vendor_match.score).toBeGreaterThanOrEqual(0.65);
+          expect(result.vendor_match.score).toBeLessThanOrEqual(0.8);
+          expect(result.vendor_match.candidates[0]).toEqual(
+            expect.objectContaining({
+              vendor_id: 'VND-007',
+              vendor_name: 'Horizon Semiconductor Supply Inc',
+              score: result.vendor_match.score,
+            }),
+          );
+          expect(result.vendor_match.notes[0]).toContain('VND-007');
+          expect(result.vendor_match.notes[0]).toContain('Horizon Semiconductor Supply Inc');
+          expect(result.decision_reasons.map((r) => r.signal_id)).toEqual(['vendor_lookalike']);
+          expect(result.risk_score).toBe(75);
         }
       }
 
