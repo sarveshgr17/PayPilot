@@ -68,10 +68,10 @@ export function RunsTable({
       <div className="flex flex-col gap-1 border-b border-slate-200 px-5 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
         <span>
           Showing <strong className="text-slate-800">{String(items.length)}</strong> of{' '}
-          <strong className="text-slate-800">{String(total)}</strong> matching runs
+          <strong className="text-slate-800">{String(total)}</strong> invoices
         </span>
         <span className="text-[11px]">
-          Column sorting applies within the current page (server returns newest-first)
+          Sorting applies to the rows on this page
         </span>
       </div>
 
@@ -80,16 +80,16 @@ export function RunsTable({
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px]">
               <th scope="col" aria-sort={getAriaSort('invoice_number')} className="px-4 py-2.5">
-                {renderSortButton('invoice_number', 'Invoice / File')}
+                {renderSortButton('invoice_number', 'Invoice / file')}
               </th>
               <th scope="col" aria-sort={getAriaSort('vendor')} className="px-4 py-2.5">
                 {renderSortButton('vendor', 'Vendor')}
               </th>
               <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                PO Ref
+                PO
               </th>
               <th scope="col" aria-sort={getAriaSort('invoice_date')} className="px-4 py-2.5">
-                {renderSortButton('invoice_date', 'Invoice Date')}
+                {renderSortButton('invoice_date', 'Invoice date')}
               </th>
               <th scope="col" aria-sort={getAriaSort('invoice_total_cents')} className="px-4 py-2.5 text-right">
                 {renderSortButton('invoice_total_cents', 'Amount', true)}

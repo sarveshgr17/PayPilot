@@ -29,7 +29,7 @@ export function DecisionBadge({ decision, status }: DecisionBadgeProps) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-900">
         <span className="h-1.5 w-1.5 rounded-full bg-rose-700" aria-hidden="true" />
-        System Failed
+        System error
       </span>
     );
   }
@@ -47,7 +47,7 @@ export function DecisionBadge({ decision, status }: DecisionBadgeProps) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-800">
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-600" aria-hidden="true" />
-        Processing
+        Processing…
       </span>
     );
   }

@@ -40,7 +40,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
           setError({ code: err.code, message: err.message });
         } else {
           setError({
-            message: err instanceof Error ? err.message : 'Unable to load reference data',
+            message: err instanceof Error ? err.message : 'Could not load vendors and purchase orders',
           });
         }
       });
@@ -55,10 +55,10 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
     return (
       <div className="space-y-6">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Vendors &amp; Purchase Orders
+          Vendors &amp; purchase orders
         </h1>
         <ErrorBanner
-          title="Unable to load reference data"
+          title="Could not load vendors and purchase orders"
           code={error.code}
           message={error.message}
           onRetry={() => {
@@ -74,9 +74,9 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
     return (
       <div className="space-y-6">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Vendors &amp; Purchase Orders
+          Vendors &amp; purchase orders
         </h1>
-        <LoadingPanel message="Loading seeded vendors and purchase orders…" />
+        <LoadingPanel message="Loading vendors and purchase orders…" />
       </div>
     );
   }
@@ -85,11 +85,10 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Vendors &amp; Purchase Orders
+          Vendors &amp; purchase orders
         </h1>
         <p className="mt-1 text-xs text-slate-500">
-          Authoritative registered supplier directory and purchase order balances computed from
-          qualifying runs.
+          Approved suppliers and remaining purchase order balances.
         </p>
       </div>
 
@@ -97,7 +96,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-3.5">
           <h2 className="text-sm font-semibold text-slate-900">
-            Purchase Orders ({String(pos.length)})
+            Purchase orders ({String(pos.length)})
           </h2>
         </div>
 
@@ -105,11 +104,11 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <th scope="col" className="px-4 py-2.5">PO ID</th>
+                <th scope="col" className="px-4 py-2.5">PO #</th>
                 <th scope="col" className="px-4 py-2.5">Vendor</th>
                 <th scope="col" className="px-4 py-2.5">Status</th>
-                <th scope="col" className="px-4 py-2.5">Validity Window</th>
-                <th scope="col" className="px-4 py-2.5 text-right">PO Total</th>
+                <th scope="col" className="px-4 py-2.5">Valid dates</th>
+                <th scope="col" className="px-4 py-2.5 text-right">PO total</th>
                 <th scope="col" className="px-4 py-2.5 text-right">Billed</th>
                 <th scope="col" className="px-4 py-2.5 text-right">Remaining</th>
                 <th scope="col" className="px-4 py-2.5 text-right">Lines</th>
@@ -166,7 +165,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
                       >
                         {isExpanded
                           ? 'Hide'
-                          : `${String(po.line_balances.length)} line(s)`}
+                          : `${String(po.line_balances.length)} ${po.line_balances.length === 1 ? 'line' : 'lines'}`}
                       </button>
                     </td>
                   </tr>
@@ -182,7 +181,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
           return (
             <div className="border-t border-slate-200 bg-slate-50 px-5 py-4">
               <h3 className="mb-2 text-xs font-semibold text-slate-800">
-                Line-Level Balances for {po.id}
+                Line items for {po.id}
               </h3>
               <div className="overflow-x-auto rounded border border-slate-200 bg-white">
                 <table className="w-full border-collapse text-left text-xs">
@@ -190,11 +189,11 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500">
                       <th scope="col" className="px-3 py-2">#</th>
                       <th scope="col" className="px-3 py-2">Description</th>
-                      <th scope="col" className="px-3 py-2 text-right">Unit Price</th>
-                      <th scope="col" className="px-3 py-2 text-right">Ordered Qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">Billed Qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">Remaining Qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">Line Amount</th>
+                      <th scope="col" className="px-3 py-2 text-right">Unit price</th>
+                      <th scope="col" className="px-3 py-2 text-right">Ordered qty</th>
+                      <th scope="col" className="px-3 py-2 text-right">Billed qty</th>
+                      <th scope="col" className="px-3 py-2 text-right">Remaining qty</th>
+                      <th scope="col" className="px-3 py-2 text-right">Line amount</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -237,7 +236,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-3.5">
           <h2 className="text-sm font-semibold text-slate-900">
-            Registered Vendors ({String(vendors.length)})
+            Registered vendors ({String(vendors.length)})
           </h2>
         </div>
 
@@ -246,7 +245,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <th scope="col" className="px-4 py-2.5">Vendor ID</th>
-                <th scope="col" className="px-4 py-2.5">Legal Name</th>
+                <th scope="col" className="px-4 py-2.5">Legal name</th>
                 <th scope="col" className="px-4 py-2.5">Aliases</th>
                 <th scope="col" className="px-4 py-2.5">Tax ID</th>
                 <th scope="col" className="px-4 py-2.5">Status</th>
@@ -263,7 +262,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
                     {vendor.aliases.length > 0 ? vendor.aliases.join(', ') : '—'}
                   </td>
                   <td className="px-4 py-2.5 font-mono text-slate-700">
-                    {vendor.tax_id ?? <span className="italic text-slate-400">None stored</span>}
+                    {vendor.tax_id ?? <span className="italic text-slate-400">None</span>}
                   </td>
                   <td className="px-4 py-2.5">
                     <span

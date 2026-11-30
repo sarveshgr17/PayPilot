@@ -1,33 +1,40 @@
-import type {
-  Decision,
-  DecisionReason,
-  PurchaseOrderWithBalance,
-  RunRecord,
-  StageLogRecord,
-  StageName,
-  Vendor,
+import {
+  isRuleSkipped,
+  type Decision,
+  type DecisionReason,
+  type ExtractedInvoice,
+  type NormalisedInvoice,
+  type PoMatchResult,
+  type PurchaseOrderWithBalance,
+  type RuleResult,
+  type RunRecord,
+  type RunStatus,
+  type StageLogRecord,
+  type StageName,
+  type Vendor,
+  type VendorMatchResult,
 } from '@paypilot/shared';
 
 export const STAGE_LABELS: Readonly<Record<StageName, string>> = {
-  intake: 'Intake',
-  extraction: 'Extraction',
-  normalisation: 'Normalisation',
-  vendor_check: 'Vendor Check',
-  po_match: 'PO Match',
-  rules: 'Rules',
-  decision: 'Decision',
-  explanation: 'Explanation',
+  intake: 'Receive file',
+  extraction: 'Read invoice',
+  normalisation: 'Clean up data',
+  vendor_check: 'Check vendor',
+  po_match: 'Match PO',
+  rules: 'Run checks',
+  decision: 'Decide',
+  explanation: 'Explain',
 };
 
 export const STAGE_DESCRIPTIONS: Readonly<Record<StageName, string>> = {
-  intake: 'Verify PDF structure, size, magic bytes, page limits, and SHA-256 hash',
-  extraction: 'Extract printed invoice fields using Gemini structured schema',
-  normalisation: 'Convert money to integer cents, dates to ISO, and normalize identifiers',
-  vendor_check: 'Match supplier against registered approved and blocked vendors',
-  po_match: 'Resolve explicit single PO reference and verify vendor ownership & validity',
-  rules: 'Run all 12 independent deterministic validation rules',
-  decision: 'Aggregate precedence-ordered decision, risk score, and billed lines',
-  explanation: 'Generate plain-English AP clerk summary from structured outputs',
+  intake: 'Check that the PDF is valid and within size and page limits',
+  extraction: 'Use Gemini to read the printed details from the invoice',
+  normalisation: 'Standardize amounts, dates, and IDs',
+  vendor_check: 'Match the supplier against registered vendors',
+  po_match: 'Find the purchase order and confirm it belongs to the vendor and is open',
+  rules: 'Run all 12 invoice validation checks',
+  decision: 'Decide the invoice outcome and calculate the risk score',
+  explanation: 'Write a plain-English summary of the result',
 };
 
 export function formatCents(
@@ -156,7 +163,7 @@ export function resolveRunVendorDisplay(
   if (run.vendor_name_norm && run.vendor_name_norm.trim().length > 0) {
     return run.vendor_name_norm;
   }
-  return 'Unmatched / Missing';
+  return 'Unmatched';
 }
 
 export interface OpenPoCurrencyExposure {
@@ -251,4 +258,266 @@ export function getSecondaryRequestInfoSignals(
     return [];
   }
   return reasons.filter((reason) => reason.tier === 3);
+}
+
+const SEVERITY_RANK: Readonly<Record<DecisionReason['severity'], number>> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
+/**
+ * Sort decision reasons from highest severity to lowest, breaking ties by decision tier.
+ */
+export function sortDecisionReasonsBySeverity(
+  reasons: ReadonlyArray<DecisionReason>,
+): DecisionReason[] {
+  return [...reasons].sort((a, b) => {
+    const sevDiff = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+    if (sevDiff !== 0) return sevDiff;
+    return a.tier - b.tier;
+  });
+}
+
+/**
+ * Format a duration in milliseconds as seconds (e.g. "0.42 s", "2.4 s", "12 s").
+ */
+export function formatDurationSeconds(durationMs: number | null | undefined): string {
+  if (durationMs === null || durationMs === undefined || !Number.isFinite(durationMs)) {
+    return '—';
+  }
+  const seconds = Math.max(0, durationMs) / 1000;
+  if (seconds < 1) {
+    return `${seconds.toFixed(2)} s`;
+  }
+  if (seconds < 10) {
+    return `${seconds.toFixed(1)} s`;
+  }
+  return `${Math.round(seconds)} s`;
+}
+
+/**
+ * Compute run duration in milliseconds using stage timings or created/completed timestamps.
+ */
+export function computeRunDurationMs(
+  run: Pick<RunRecord, 'created_at' | 'completed_at'>,
+  stages?: Partial<Record<StageName, { duration_ms: number | null }>>,
+): number | null {
+  if (stages) {
+    let stageTotal = 0;
+    let hasStageDuration = false;
+    for (const stage of Object.values(stages)) {
+      if (stage && typeof stage.duration_ms === 'number' && Number.isFinite(stage.duration_ms)) {
+        stageTotal += stage.duration_ms;
+        hasStageDuration = true;
+      }
+    }
+    if (hasStageDuration && stageTotal > 0) {
+      return stageTotal;
+    }
+  }
+
+  if (run.created_at && run.completed_at) {
+    const startMs = Date.parse(run.created_at);
+    const endMs = Date.parse(run.completed_at);
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+      return endMs - startMs;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Derive a plain-English recommended next step for an invoice run from existing UI outputs.
+ */
+export function getRecommendedNextStep(args: {
+  status: RunStatus;
+  decision: Decision | null;
+  reasons: ReadonlyArray<DecisionReason>;
+  rules: ReadonlyArray<RuleResult> | null;
+  vendorMatch: VendorMatchResult | null;
+  poMatch: PoMatchResult | null;
+}): string {
+  const { status, decision, reasons, rules, vendorMatch, poMatch } = args;
+  if (status === 'failed') {
+    return 'Check that the PDF is unlocked and readable, then upload it again.';
+  }
+  if (decision === null) {
+    return 'Wait for the checks to finish before taking action.';
+  }
+
+  const signalIds = new Set(reasons.map((r) => r.signal_id));
+
+  switch (decision) {
+    case 'Approve': {
+      const hasToleranceWarning =
+        signalIds.has('within_tolerance') ||
+        Boolean(
+          rules?.some(
+            (r) =>
+              (r.id === 'amount_vs_po' || r.id === 'cumulative_billing') &&
+              r.status === 'warn' &&
+              !isRuleSkipped(r),
+          ),
+        );
+      return hasToleranceWarning
+        ? 'Approve for payment and note the minor purchase order variance.'
+        : 'Ready to pay — schedule payment against the purchase order.';
+    }
+    case 'Request info': {
+      const secondaryAlerts = getSecondaryRequestInfoSignals(decision, reasons);
+      if (secondaryAlerts.length > 0) {
+        return 'Hold payment, ask the vendor for the missing details, and verify the flagged risk alerts before paying.';
+      }
+      if (poMatch?.outcome === 'missing') {
+        return 'Hold payment and ask the vendor to resend the invoice with a valid purchase order number.';
+      }
+      return 'Hold payment and ask the vendor to resend the invoice with the missing or unclear details.';
+    }
+    case 'Flag for review': {
+      if (
+        vendorMatch?.outcome === 'lookalike' ||
+        vendorMatch?.outcome === 'ambiguous' ||
+        signalIds.has('vendor_lookalike') ||
+        signalIds.has('vendor_ambiguous') ||
+        signalIds.has('tax_id_mismatch') ||
+        signalIds.has('vendor_tax_id_unverified')
+      ) {
+        return 'Hold payment and verify the vendor name, tax ID, and bank details directly with your supplier on file.';
+      }
+      if (
+        signalIds.has('cumulative_billing_exceeded') ||
+        signalIds.has('amount_outside_po_tolerance') ||
+        signalIds.has('line_items_vs_po') ||
+        signalIds.has('line_items_vs_po_failed')
+      ) {
+        return 'Hold payment and confirm the billed amounts and line quantities with the buyer before approving.';
+      }
+      if (
+        poMatch &&
+        poMatch.outcome !== 'found'
+      ) {
+        return 'Hold payment and confirm the purchase order number and status with the buyer.';
+      }
+      if (signalIds.has('suspected_duplicate')) {
+        return 'Hold payment and check whether a matching invoice was already paid or submitted.';
+      }
+      return 'Hold payment for manual review and check the flagged issues before approving.';
+    }
+    case 'Reject': {
+      if (vendorMatch?.outcome === 'blocked' || signalIds.has('blocked_vendor')) {
+        return 'Do not pay — this vendor is blocked. Escalate to procurement if this is unexpected.';
+      }
+      if (signalIds.has('exact_duplicate')) {
+        return 'Do not pay — this invoice matches a previously submitted invoice.';
+      }
+      if (signalIds.has('non_positive_total')) {
+        return 'Do not pay — the invoice total is zero or negative. Request a corrected invoice or credit note.';
+      }
+      return 'Do not pay — reject this invoice and notify the sender if needed.';
+    }
+  }
+}
+
+export function formatChecksSummary(
+  rules: ReadonlyArray<RuleResult> | null,
+  status: RunStatus,
+): string {
+  if (rules === null) {
+    return status === 'failed' ? 'Checks did not run' : 'Waiting for check results';
+  }
+  const passed = rules.filter((r) => r.status === 'pass').length;
+  const warned = rules.filter((r) => r.status === 'warn' && !isRuleSkipped(r)).length;
+  const failed = rules.filter((r) => r.status === 'fail').length;
+  const skipped = rules.filter((r) => isRuleSkipped(r)).length;
+
+  const parts = [`${String(passed)} passed`];
+  if (warned > 0) parts.push(`${String(warned)} ${warned === 1 ? 'warning' : 'warnings'}`);
+  if (failed > 0) parts.push(`${String(failed)} failed`);
+  if (skipped > 0) parts.push(`${String(skipped)} skipped`);
+  return `${String(rules.length)} checks: ${parts.join(', ')}`;
+}
+
+export function formatVendorPoSummary(args: {
+  run: Pick<RunRecord, 'status' | 'vendor_name_norm' | 'po_id'>;
+  extracted: ExtractedInvoice | null;
+  vendorMatch: VendorMatchResult | null;
+  poMatch: PoMatchResult | null;
+}): string {
+  const { run, extracted, vendorMatch, poMatch } = args;
+  const vendorPart =
+    vendorMatch?.matched_vendor?.name ??
+    (vendorMatch?.outcome === 'lookalike'
+      ? 'Vendor flagged (possible lookalike)'
+      : vendorMatch?.outcome
+        ? 'Vendor unmatched'
+        : (extracted?.vendor_name.value ??
+          run.vendor_name_norm ??
+          (run.status === 'failed' ? 'Vendor not checked' : 'Pending vendor check')));
+
+  const poPart =
+    poMatch?.po?.id ??
+    run.po_id ??
+    (poMatch && poMatch.references.length > 0
+      ? `${poMatch.references.join(', ')} (unmatched)`
+      : poMatch
+        ? 'No PO found'
+        : run.status === 'failed'
+          ? 'PO not matched'
+          : 'Pending PO match');
+
+  return `${vendorPart} · ${poPart}`;
+}
+
+export function formatInvoiceDetailsSummary(args: {
+  status: RunStatus;
+  extracted: ExtractedInvoice | null;
+  normalised: NormalisedInvoice | null;
+  currency?: string;
+}): string {
+  const { status, extracted, normalised, currency = 'USD' } = args;
+  if (!extracted) {
+    return status === 'failed' ? 'No invoice details extracted' : 'Waiting for extracted details';
+  }
+  const lineCount = extracted.line_items.length;
+  const parts = [`${String(lineCount)} line ${lineCount === 1 ? 'item' : 'items'}`];
+  const resolvedCurrency = normalised?.currency_iso ?? currency;
+  if (normalised?.total_cents !== null && normalised?.total_cents !== undefined) {
+    parts.push(`Total ${formatCents(normalised.total_cents, resolvedCurrency)}`);
+  } else if (extracted.total.value !== null) {
+    parts.push(`Total ${formatDollarsNumber(extracted.total.value, resolvedCurrency)}`);
+  }
+  const findingCount = normalised?.consistency_findings.length ?? 0;
+  if (findingCount > 0) {
+    parts.push(`${String(findingCount)} ${findingCount === 1 ? 'warning' : 'warnings'}`);
+  }
+  return parts.join(' · ');
+}
+
+export function formatAuditTrailSummary(args: {
+  run: Pick<RunRecord, 'status' | 'created_at' | 'completed_at'>;
+  stages: Readonly<Record<StageName, { status: string; duration_ms: number | null }>>;
+}): string {
+  const entries = Object.entries(args.stages) as Array<
+    [StageName, { status: string; duration_ms: number | null }]
+  >;
+  const total = entries.length;
+  if (args.run.status === 'completed') {
+    const ms = computeRunDurationMs(args.run, args.stages);
+    return ms !== null
+      ? `${String(total)} steps · Completed in ${formatDurationSeconds(ms)}`
+      : `${String(total)} steps · Completed`;
+  }
+  if (args.run.status === 'failed') {
+    const failedEntry = entries.find(([, s]) => s.status === 'failed');
+    return failedEntry
+      ? `${String(total)} steps · Failed at ${STAGE_LABELS[failedEntry[0]]}`
+      : `${String(total)} steps · Failed`;
+  }
+  const finishedCount = entries.filter(
+    ([, s]) => s.status === 'success' || s.status === 'skipped' || s.status === 'failed',
+  ).length;
+  return `${String(finishedCount)} of ${String(total)} steps completed`;
 }

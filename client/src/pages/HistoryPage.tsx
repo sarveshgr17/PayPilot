@@ -134,7 +134,7 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
           setError({ code: err.code, message: err.message });
         } else {
           setError({
-            message: err instanceof Error ? err.message : 'Unable to load invoice history',
+            message: err instanceof Error ? err.message : 'Could not load invoice history',
           });
         }
         setLoading(false);
@@ -205,10 +205,10 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Invoice Processing History
+            Invoice history
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Filterable audit ledger of uploaded, sample, and seeded invoice runs
+            Search and filter all processed invoices
           </p>
         </div>
 
@@ -216,7 +216,7 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
           to="/upload"
           className="self-start rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 sm:self-auto"
         >
-          Process Invoice
+          Process invoice
         </Link>
       </div>
 
@@ -229,7 +229,7 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
 
       {error ? (
         <ErrorBanner
-          title="Failed to load invoice history"
+          title="Could not load invoice history"
           code={error.code}
           message={error.message}
           onRetry={() => {
@@ -238,14 +238,14 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
           }}
         />
       ) : loading && !runsData ? (
-        <LoadingPanel message="Fetching processed runs from SQLite…" />
+        <LoadingPanel message="Loading invoice history…" />
       ) : runsData && runsData.items.length === 0 ? (
         <EmptyState
-          title={hasFilters ? 'No runs match the active filters' : 'No invoices processed yet'}
+          title={hasFilters ? 'No matching invoices' : 'No invoices processed yet'}
           description={
             hasFilters
-              ? 'Adjust or clear your search, date range, vendor, or decision filters.'
-              : 'Upload a vendor PDF or submit any bundled sample scenario to begin.'
+              ? 'Try changing or clearing your filters.'
+              : 'Upload an invoice PDF or run a sample to get started.'
           }
           action={
             hasFilters ? (
@@ -254,14 +254,14 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
                 onClick={handleResetFilters}
                 className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
-                Reset Filters
+                Clear filters
               </button>
             ) : (
               <Link
                 to="/upload"
                 className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
               >
-                Process Invoice
+                Process invoice
               </Link>
             )
           }

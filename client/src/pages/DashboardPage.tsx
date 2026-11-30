@@ -107,78 +107,59 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
     setReloadNonce((n) => n + 1);
   };
 
-  if (loading && !data) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-              Accounts Payable Dashboard
-            </h1>
-            <p className="mt-1 text-xs text-slate-500">
-              Real-time processing volume and PO balance ledger from SQLite
-            </p>
-          </div>
-        </div>
-        <LoadingPanel message="Loading dashboard statistics and recent runs…" />
-      </div>
-    );
-  }
-
-  if (error && !data) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Accounts Payable Dashboard
-        </h1>
-        <ErrorBanner
-          title="Unable to load dashboard"
-          code={error.code}
-          message={error.message}
-          onRetry={handleRetry}
-        />
-      </div>
-    );
-  }
-
-  const stats = data!.stats;
-  const recentRuns = data!.recentRuns;
-  const poExposure = summarizeOpenPoExposure(data!.purchaseOrders);
-  const openPos = poExposure.openActivePos;
-  const attentionCount =
-    stats.by_decision['Flag for review'] + stats.by_decision['Request info'];
+  const stats = data?.stats;
+  const recentRuns = data?.recentRuns ?? [];
+  const poExposure = data ? summarizeOpenPoExposure(data.purchaseOrders) : null;
+  const openPos = poExposure?.openActivePos ?? [];
+  const attentionCount = stats
+    ? stats.by_decision['Flag for review'] + stats.by_decision['Request info']
+    : 0;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Accounts Payable Dashboard
+            Dashboard
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Deterministic invoice validation metrics, decision distribution, and active PO exposure
+            Invoice outcomes and open PO balances
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Link
-            to="/runs"
-            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            View History
-          </Link>
-          <Link
-            to="/upload"
-            className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
-          >
-            Process Invoice
-          </Link>
-        </div>
+        {data ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/runs"
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            >
+              View history
+            </Link>
+            <Link
+              to="/upload"
+              className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            >
+              Process invoice
+            </Link>
+          </div>
+        ) : null}
       </div>
+
+      {loading && !data ? (
+        <LoadingPanel message="Loading dashboard…" />
+      ) : error && !data ? (
+        <ErrorBanner
+          title="Unable to load dashboard"
+          code={error.code}
+          message={error.message}
+          onRetry={handleRetry}
+        />
+      ) : (
+        <>
 
       {error ? (
         <ErrorBanner
-          title="Refresh failed"
+          title="Could not refresh"
           code={error.code}
           message={error.message}
           onRetry={handleRetry}
@@ -188,46 +169,46 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
       {/* KPI summary cards strictly backed by GET /api/stats */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Total Invoices Processed</p>
+          <p className="text-xs font-medium text-slate-500">Invoices processed</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-slate-900">
-            {String(stats.total_runs)}
+            {String(stats!.total_runs)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
-            {String(stats.completed_runs)} completed · {String(stats.active_runs)} active ·{' '}
-            {String(stats.failed_runs)} failed
+            {String(stats!.completed_runs)} completed · {String(stats!.active_runs)} active ·{' '}
+            {String(stats!.failed_runs)} failed
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Approved Invoices</p>
+          <p className="text-xs font-medium text-slate-500">Approved invoices</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-emerald-700">
-            {String(stats.by_decision.Approve)}
+            {String(stats!.by_decision.Approve)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
-            {stats.completed_runs > 0
-              ? `${String(Math.round((stats.by_decision.Approve / stats.completed_runs) * 100))}% of completed runs`
-              : 'No completed runs yet'}
+            {stats!.completed_runs > 0
+              ? `${String(Math.round((stats!.by_decision.Approve / stats!.completed_runs) * 100))}% of completed invoices`
+              : 'No completed invoices yet'}
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Requires Review / Info</p>
+          <p className="text-xs font-medium text-slate-500">Needs attention</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-amber-700">
             {String(attentionCount)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
-            {String(stats.by_decision['Flag for review'])} Flag for review ·{' '}
-            {String(stats.by_decision['Request info'])} Request info
+            {String(stats!.by_decision['Flag for review'])} Flag for review ·{' '}
+            {String(stats!.by_decision['Request info'])} Request info
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Rejected Invoices</p>
+          <p className="text-xs font-medium text-slate-500">Rejected invoices</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-rose-700">
-            {String(stats.by_decision.Reject)}
+            {String(stats!.by_decision.Reject)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
-            {String(stats.failed_runs)} technical intake/extraction failures
+            {String(stats!.failed_runs)} failed to process
           </p>
         </div>
       </div>
@@ -236,12 +217,12 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="rounded-lg border border-slate-200 bg-white lg:col-span-2">
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-            <h2 className="text-sm font-semibold text-slate-900">Recent Invoice Activity</h2>
+            <h2 className="text-sm font-semibold text-slate-900">Recent invoices</h2>
             <Link
               to="/runs"
               className="text-xs font-medium text-indigo-700 hover:text-indigo-900"
             >
-              All runs →
+              All invoices →
             </Link>
           </div>
 
@@ -249,13 +230,13 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
             <div className="p-5">
               <EmptyState
                 title="No invoices processed yet"
-                description="Upload a vendor PDF invoice or run any of the 10 committed scenarios to watch the deterministic validation pipeline execute live."
+                description="Upload an invoice PDF or run a sample to see it processed."
                 action={
                   <Link
                     to="/upload"
                     className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
                   >
-                    Process First Invoice
+                    Process your first invoice
                   </Link>
                 }
               />
@@ -265,7 +246,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    <th scope="col" className="px-4 py-2.5">Invoice / File</th>
+                    <th scope="col" className="px-4 py-2.5">Invoice / file</th>
                     <th scope="col" className="px-4 py-2.5">Vendor</th>
                     <th scope="col" className="px-4 py-2.5">PO</th>
                     <th scope="col" className="px-4 py-2.5 text-right">Amount</th>
@@ -318,11 +299,11 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Active Open PO Exposure
+                Open PO balances
               </h2>
               <p className="text-[11px] text-slate-500">
-                Excludes {String(poExposure.closedCount)} closed and{' '}
-                {String(poExposure.expiredOpenCount)} expired POs
+                Excludes {String(poExposure!.closedCount)} closed and{' '}
+                {String(poExposure!.expiredOpenCount)} expired POs
               </p>
             </div>
             <Link
@@ -333,18 +314,18 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
             </Link>
           </div>
 
-          {poExposure.byCurrency.length > 0 ? (
+          {poExposure!.byCurrency.length > 0 ? (
             <div className="border-b border-slate-200 bg-slate-50/70 px-5 py-3 space-y-2">
-              {poExposure.byCurrency.map((exp) => (
+              {poExposure!.byCurrency.map((exp) => (
                 <div key={exp.currency} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-medium text-slate-700">
-                    {String(exp.count)} active ({exp.currency})
+                    {String(exp.count)} open ({exp.currency})
                   </span>
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 tabular-nums">
-                    <span>Allocated: {formatCents(exp.poTotalCents, exp.currency)}</span>
+                    <span>PO total: {formatCents(exp.poTotalCents, exp.currency)}</span>
                     <span>Billed: {formatCents(exp.billedCents, exp.currency)}</span>
                     <span>
-                      Rem:{' '}
+                      Remaining:{' '}
                       <MoneyText
                         cents={exp.remainingCents}
                         currency={exp.currency}
@@ -362,8 +343,8 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
             {openPos.length === 0 ? (
               <div className="p-5">
                 <EmptyState
-                  title="No active open purchase orders"
-                  description="All purchase orders are either closed or past their valid_until date."
+                  title="No open purchase orders"
+                  description="All purchase orders are closed or expired."
                 />
               </div>
             ) : (
@@ -394,12 +375,14 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
 
             {openPos.length > 6 ? (
               <div className="px-5 py-2.5 text-center text-[11px] text-slate-500">
-                Showing 6 of {String(openPos.length)} active open purchase orders
+                Showing 6 of {String(openPos.length)} open purchase orders
               </div>
             ) : null}
           </div>
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 }

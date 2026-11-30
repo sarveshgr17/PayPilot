@@ -10,10 +10,10 @@ interface SamplePickerListProps {
 }
 
 const LAYOUT_LABELS: Readonly<Record<ScenarioManifestEntry['layout'], string>> = {
-  itemised_tax_separated: 'Itemised · Tax separated',
-  bundled_embedded_tax: 'Bundled · Embedded tax',
-  modern_two_column_footer_po: 'Two-column · Footer PO',
-  scanned_image_only: 'Scanned image-only PDF',
+  itemised_tax_separated: 'Itemised · tax listed separately',
+  bundled_embedded_tax: 'Bundled · tax included',
+  modern_two_column_footer_po: 'Two-column · PO in footer',
+  scanned_image_only: 'Scanned PDF',
 };
 
 export function SamplePickerList({
@@ -27,11 +27,10 @@ export function SamplePickerList({
     <section className="rounded-lg border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-5 py-4">
         <h2 className="text-sm font-semibold text-slate-900">
-          Bundled Test Invoice Scenarios
+          Sample invoices
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Launch any committed test-pack PDF from <span className="font-mono">/api/samples</span>{' '}
-          to trace real pipeline extraction, deterministic rules, and SSE events.
+          Pick a sample invoice below to test how PayPilot reads and checks different cases.
         </p>
       </div>
 
@@ -85,7 +84,7 @@ export function SamplePickerList({
                     onClick={() => void onRunSample(sample.scenario_id)}
                     className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
                   >
-                    {isBusy ? 'Starting…' : 'Process Sample'}
+                    {isBusy ? 'Starting…' : 'Process sample'}
                   </button>
                 </div>
               </div>
@@ -94,7 +93,7 @@ export function SamplePickerList({
                 <div className="mt-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
                   <p>{sample.description}</p>
                   <p className="mt-1 font-mono text-[11px] text-slate-500">
-                    File: {sample.file_name} · Printed Invoice #:{' '}
+                    File: {sample.file_name} · Invoice #:{' '}
                     {sample.invoice_number_printed ?? 'missing'} · Date:{' '}
                     {sample.invoice_date_printed}
                   </p>

@@ -72,40 +72,37 @@ export function StageTimeline({
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            Eight-Stage Processing Pipeline
+            Detailed step log
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Real-time progress synced via Server-Sent Events and persisted SQLite audit logs
-          </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
           {connectionState === 'live' ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" aria-hidden="true" />
-              SSE Connected
+              Live updates
             </span>
           ) : connectionState === 'reconnecting' || connectionState === 'connecting' ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-900">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-600" aria-hidden="true" />
-              Reconnecting stream…
+              Reconnecting…
             </span>
           ) : connectionState === 'error' ? (
             <>
               <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-medium text-rose-800">
-                Stream interrupted
+                Updates paused
               </span>
               <button
                 type="button"
                 onClick={onReconnect}
-                className="rounded border border-slate-300 bg-white px-2.5 py-0.5 font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded border border-slate-300 bg-white px-2.5 py-0.5 font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
               >
                 Reconnect
               </button>
             </>
           ) : connectionState === 'closed' ? (
             <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
-              Pipeline finished
+              Finished
             </span>
           ) : null}
         </div>
@@ -152,6 +149,12 @@ export function StageTimeline({
                 <span className="tabular-nums">{formatDurationMs(stage.duration_ms)}</span>
               </div>
 
+              {stage.started_at ? (
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Started {formatTimestamp(stage.started_at)}
+                </p>
+              ) : null}
+
               {stage.error ? (
                 <p className="mt-1.5 line-clamp-2 text-[11px] text-rose-700" title={stage.error}>
                   {stage.error}
@@ -165,9 +168,9 @@ export function StageTimeline({
                     setSelectedStage((prev) => (prev === stageName ? null : stageName))
                   }
                   aria-expanded={selectedStage === stageName}
-                  className="mt-2 w-full rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  className="mt-2 w-full rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
                 >
-                  {selectedStage === stageName ? 'Hide audit payload' : 'Inspect audit log'}
+                  {selectedStage === stageName ? 'Hide details' : 'View details'}
                 </button>
               ) : null}
             </li>
@@ -180,7 +183,7 @@ export function StageTimeline({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
             <div className="text-xs">
               <span className="font-semibold text-slate-900">
-                Stage Audit Log: {STAGE_LABELS[selectedStage]}
+                Step details: {STAGE_LABELS[selectedStage]}
               </span>{' '}
               <span className="font-mono text-[11px] text-slate-500">
                 ({selectedLog.stage} · {selectedLog.status} · started{' '}
@@ -191,7 +194,7 @@ export function StageTimeline({
             <button
               type="button"
               onClick={() => setSelectedStage(null)}
-              className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+              className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
               Close
             </button>
@@ -206,7 +209,7 @@ export function StageTimeline({
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
             <div>
               <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Input Snapshot
+                Input
               </p>
               <pre className="max-h-60 overflow-auto rounded border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
                 {selectedLog.input ? JSON.stringify(selectedLog.input, null, 2) : 'null'}
@@ -214,7 +217,7 @@ export function StageTimeline({
             </div>
             <div>
               <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Output Payload
+                Output
               </p>
               <pre className="max-h-60 overflow-auto rounded border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
                 {selectedLog.output ? JSON.stringify(selectedLog.output, null, 2) : 'null'}

@@ -18,11 +18,10 @@ export function PdfPreviewPane({ run, stageLogs = [] }: PdfPreviewPaneProps) {
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold text-slate-900">
-            Source Document: {run.file_name}
+            Invoice PDF: {run.file_name}
           </h2>
           <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-            Origin: {run.origin} · SHA-256:{' '}
-            {run.file_hash ? `${run.file_hash.slice(0, 12)}…` : 'pending'}
+            Source: {run.origin}
           </p>
         </div>
 
@@ -31,13 +30,13 @@ export function PdfPreviewPane({ run, stageLogs = [] }: PdfPreviewPaneProps) {
             href={pdfUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-3 shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="ml-3 shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
           >
             Open PDF
           </a>
         ) : (
           <span className="ml-3 shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-800">
-            Preview disabled
+            Preview unavailable
           </span>
         )}
       </div>
@@ -54,10 +53,10 @@ export function PdfPreviewPane({ run, stageLogs = [] }: PdfPreviewPaneProps) {
         <div className="flex min-h-[320px] flex-col items-center justify-center bg-slate-50 px-6 py-10 text-center">
           <div className="max-w-sm rounded-lg border border-rose-200 bg-white p-5 shadow-xs">
             <h3 className="text-sm font-semibold text-rose-900">
-              Inline PDF Preview Unavailable
+              PDF preview unavailable
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Stage 1 intake validation rejected this file, so browser rendering is skipped.
+              This file failed initial checks, so it cannot be previewed here.
             </p>
             {intakeFailureReason ? (
               <p className="mt-3 rounded border border-rose-200 bg-rose-50 px-3 py-2 font-mono text-[11px] text-rose-900">

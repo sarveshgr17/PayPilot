@@ -10,8 +10,8 @@ interface NavSidebarProps {
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', end: true },
-  { to: '/upload', label: 'Process Invoice', end: false },
-  { to: '/runs', label: 'Invoice History', end: false },
+  { to: '/upload', label: 'Process invoice', end: false },
+  { to: '/runs', label: 'Invoice history', end: false },
   { to: '/reference', label: 'Vendors & POs', end: false },
 ] as const;
 
@@ -56,7 +56,7 @@ export function NavSidebar({
 
       <div className="border-t border-slate-200 bg-slate-50/70 px-4 py-3.5">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-medium text-slate-600">System Health</span>
+          <span className="font-medium text-slate-600">System status</span>
           <button
             type="button"
             onClick={onRefreshHealth}
@@ -74,20 +74,20 @@ export function NavSidebar({
               <span>Database</span>
               <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                {health.ok ? 'Online' : 'Degraded'} ({health.wal ? 'WAL' : 'std'})
+                {health.ok ? 'Online' : 'Degraded'}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span>Primary Model</span>
+              <span>AI reader</span>
               <span className="font-mono text-slate-800">{health.models.primary}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span>Fallback</span>
+              <span>Backup</span>
               <span className="font-mono text-slate-800">{health.models.fallback}</span>
             </div>
           </div>
         ) : (
-          <p className="mt-1.5 text-[11px] text-slate-400">Checking backend…</p>
+          <p className="mt-1.5 text-[11px] text-slate-400">Checking connection…</p>
         )}
 
         <button

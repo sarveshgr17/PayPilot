@@ -1,25 +1,71 @@
-import { useState } from 'react';
+import { useRef, type ReactNode, type Ref } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { formatTimestamp } from '../lib/format';
+import {
+  formatAuditTrailSummary,
+  formatChecksSummary,
+  formatInvoiceDetailsSummary,
+  formatTimestamp,
+  formatVendorPoSummary,
+} from '../lib/format';
 import { useRunStream } from '../lib/useRunStream';
-import { DecisionBadge, RunStatusBadge } from '../components/common/DecisionBadge';
+import { DecisionBadge } from '../components/common/DecisionBadge';
+import { MoneyText } from '../components/common/MoneyText';
 import { ErrorBanner, LoadingPanel } from '../components/common/StatusState';
 import { DecisionSummaryCard } from '../components/run-detail/DecisionSummaryCard';
 import { InvoiceFieldsCard } from '../components/run-detail/InvoiceFieldsCard';
 import { PdfPreviewPane } from '../components/run-detail/PdfPreviewPane';
+import { ProgressStepper } from '../components/run-detail/ProgressStepper';
 import { RulesChecklistCard } from '../components/run-detail/RulesChecklistCard';
 import { StageTimeline } from '../components/run-detail/StageTimeline';
 import { VendorAndPoMatchCard } from '../components/run-detail/VendorAndPoMatchCard';
-
-type DetailTab = 'all' | 'decision' | 'po_vendor' | 'extracted';
 
 interface RunDetailPageProps {
   resetNonce: number;
 }
 
+interface AuditorDropdownProps {
+  id: string;
+  title: string;
+  summary: string;
+  detailsRef?: Ref<HTMLDetailsElement>;
+  children: ReactNode;
+}
+
+function AuditorDropdown({ id, title, summary, detailsRef, children }: AuditorDropdownProps) {
+  return (
+    <details
+      id={id}
+      ref={detailsRef}
+      className="group rounded-lg border border-slate-200 bg-white open:shadow-xs"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-5 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+          <span className="text-sm font-semibold text-slate-900">{title}</span>
+          <span className="mt-0.5 block text-xs text-slate-500 sm:mt-0 sm:text-right">
+            {summary}
+          </span>
+        </div>
+        <svg
+          className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            fillRule="evenodd"
+            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </summary>
+      <div className="border-t border-slate-200 bg-slate-50/50 p-4 sm:p-5">{children}</div>
+    </details>
+  );
+}
+
 export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
   const { id = '' } = useParams<{ id: string }>();
-  const [activeTab, setActiveTab] = useState<DetailTab>('all');
+  const checksDetailsRef = useRef<HTMLDetailsElement | null>(null);
 
   const {
     detail,
@@ -32,18 +78,28 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
     reconnectStream,
   } = useRunStream(id, resetNonce);
 
+  const handleOpenChecks = () => {
+    const el = checksDetailsRef.current;
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const summaryEl = el.querySelector('summary');
+    summaryEl?.focus({ preventScroll: true });
+  };
+
   if (loading && !detail) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Invoice Run Detail
-          </h1>
-          <Link to="/runs" className="text-xs font-medium text-indigo-700 hover:text-indigo-900">
-            ← Back to History
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
+          <Link
+            to="/runs"
+            className="rounded text-xs font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          >
+            ← Back to history
           </Link>
         </div>
-        <LoadingPanel message={`Loading run ${id} and connecting to live progress stream…`} />
+        <LoadingPanel message="Loading run…" />
       </div>
     );
   }
@@ -52,17 +108,18 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Invoice Run Detail
-          </h1>
-          <Link to="/runs" className="text-xs font-medium text-indigo-700 hover:text-indigo-900">
-            ← Back to History
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
+          <Link
+            to="/runs"
+            className="rounded text-xs font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          >
+            ← Back to history
           </Link>
         </div>
         <ErrorBanner
-          title="Unable to load invoice run"
+          title="Could not load invoice"
           code={error?.code}
-          message={error?.message ?? 'Run not found'}
+          message={error?.message ?? 'Invoice not found'}
           onRetry={retryLoad}
         />
       </div>
@@ -70,114 +127,160 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
   }
 
   const { run, stage_logs: stageLogs, extracted, normalised, rules } = detail.raw;
+  const isInProgress = run.status === 'queued' || run.status === 'running';
+
+  const vendorDisplay =
+    detail.vendorMatch?.matched_vendor?.name ??
+    extracted?.vendor_name.value ??
+    run.vendor_name_norm ??
+    (isInProgress ? 'Reading vendor…' : 'Unmatched vendor');
+
+  const invoiceNumberDisplay =
+    run.invoice_number_norm ??
+    extracted?.invoice_number.value ??
+    (isInProgress ? 'Reading…' : 'Missing invoice #');
+
+  const headerCurrency = normalised?.currency_iso ?? detail.poMatch?.po?.currency ?? 'USD';
+  const headerTotalCents = run.invoice_total_cents ?? normalised?.total_cents ?? null;
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900">
-              {run.invoice_number_norm ?? run.file_name}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 break-words">
+              {vendorDisplay}
             </h1>
             <DecisionBadge decision={run.decision} status={run.status} />
-            <RunStatusBadge status={run.status} />
           </div>
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+            <span>
+              Invoice <span className="font-mono font-semibold text-slate-900">{invoiceNumberDisplay}</span>
+            </span>
+            <span>
+              Total{' '}
+              <MoneyText
+                cents={headerTotalCents}
+                currency={headerCurrency}
+                className="font-semibold text-slate-900"
+              />
+            </span>
+          </div>
+
           <p className="mt-1 font-mono text-[11px] text-slate-500">
-            Run ID: {run.id} · Submitted {formatTimestamp(run.created_at)}
+            {run.file_name} · ID: {run.id} · Submitted {formatTimestamp(run.created_at)}
             {run.completed_at ? ` · Finished ${formatTimestamp(run.completed_at)}` : ''}
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link
             to="/runs"
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
           >
             History
           </Link>
           <Link
             to="/upload"
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
           >
-            Process Another
+            Process another
           </Link>
         </div>
-      </div>
+      </header>
 
-      {/* 8-Stage Pipeline Progress */}
-      <StageTimeline
+      {/* Compact 8-Step Progress Stepper */}
+      <ProgressStepper
+        run={run}
         stages={streamState.stages}
-        stageLogs={stageLogs}
         connectionState={connectionState}
         onReconnect={reconnectStream}
       />
 
-      {/* Split-Screen PDF + Structured Workbench */}
+      {/* Primary Answer + Source PDF Side-by-Side */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-5">
           <PdfPreviewPane run={run} stageLogs={stageLogs} />
         </div>
 
-        <div className="space-y-5 lg:col-span-7">
-          {/* Sub-navigation filter tabs */}
-          <div
-            className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5"
-            role="tablist"
-            aria-label="Invoice detail views"
-          >
-            {(
-              [
-                { id: 'all', label: 'Full Audit View' },
-                { id: 'decision', label: 'Decision & 12 Rules' },
-                { id: 'po_vendor', label: 'PO & Vendor Match' },
-                { id: 'extracted', label: 'Extracted vs. Validated' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  activeTab === tab.id
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {activeTab === 'all' || activeTab === 'decision' ? (
-            <>
-              <DecisionSummaryCard run={run} stageLogs={stageLogs} />
-              <RulesChecklistCard rules={rules} />
-            </>
-          ) : null}
-
-          {activeTab === 'all' || activeTab === 'po_vendor' ? (
-            <VendorAndPoMatchCard
-              vendorMatch={detail.vendorMatch}
-              poMatch={detail.poMatch}
-              rules={rules}
-              billedLines={run.billed_lines}
-              livePoBalance={livePoBalance}
-            />
-          ) : null}
-
-          {activeTab === 'all' || activeTab === 'extracted' ? (
-            <InvoiceFieldsCard
-              extracted={extracted}
-              normalised={normalised}
-              rules={rules}
-              lowConfidenceThreshold={run.settings_snapshot.low_confidence_threshold}
-            />
-          ) : null}
+        <div className="lg:col-span-7">
+          <DecisionSummaryCard
+            run={run}
+            stageLogs={stageLogs}
+            rules={rules}
+            vendorMatch={detail.vendorMatch}
+            poMatch={detail.poMatch}
+            onOpenChecks={handleOpenChecks}
+          />
         </div>
       </div>
+
+      {/* Auditor Detail Dropdowns (Collapsed by Default) */}
+      <section className="space-y-3" aria-label="Detailed checks and audit evidence">
+        <AuditorDropdown
+          id="checks-performed-details"
+          detailsRef={checksDetailsRef}
+          title="Checks performed"
+          summary={formatChecksSummary(rules, run.status)}
+        >
+          <RulesChecklistCard rules={rules} />
+        </AuditorDropdown>
+
+        <AuditorDropdown
+          id="vendor-po-match-details"
+          title="Vendor and PO match"
+          summary={formatVendorPoSummary({
+            run,
+            extracted,
+            vendorMatch: detail.vendorMatch,
+            poMatch: detail.poMatch,
+          })}
+        >
+          <VendorAndPoMatchCard
+            vendorMatch={detail.vendorMatch}
+            poMatch={detail.poMatch}
+            rules={rules}
+            billedLines={run.billed_lines}
+            livePoBalance={livePoBalance}
+          />
+        </AuditorDropdown>
+
+        <AuditorDropdown
+          id="invoice-details-dropdown"
+          title="Invoice details"
+          summary={formatInvoiceDetailsSummary({
+            status: run.status,
+            extracted,
+            normalised,
+            currency: detail.poMatch?.po?.currency,
+          })}
+        >
+          <InvoiceFieldsCard
+            extracted={extracted}
+            normalised={normalised}
+            rules={rules}
+            lowConfidenceThreshold={run.settings_snapshot.low_confidence_threshold}
+          />
+        </AuditorDropdown>
+
+        <AuditorDropdown
+          id="audit-trail-details"
+          title="Audit trail"
+          summary={formatAuditTrailSummary({
+            run,
+            stages: streamState.stages,
+          })}
+        >
+          <StageTimeline
+            stages={streamState.stages}
+            stageLogs={stageLogs}
+            connectionState={connectionState}
+            onReconnect={reconnectStream}
+          />
+        </AuditorDropdown>
+      </section>
     </div>
   );
 }

@@ -44,7 +44,7 @@ export function UploadPage() {
           setSamplesError({ code: err.code, message: err.message });
         } else {
           setSamplesError({
-            message: err instanceof Error ? err.message : 'Unable to fetch samples',
+            message: err instanceof Error ? err.message : 'Could not load sample invoices',
           });
         }
       });
@@ -73,7 +73,7 @@ export function UploadPage() {
         setSampleSubmitError({ code: err.code, message: err.message });
       } else {
         setSampleSubmitError({
-          message: err instanceof Error ? err.message : 'Unable to start sample run',
+          message: err instanceof Error ? err.message : 'Could not start sample invoice',
         });
       }
     }
@@ -83,11 +83,11 @@ export function UploadPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Process Vendor Invoice
+          Process an invoice
         </h1>
         <p className="mt-1 text-xs text-slate-500">
-          Upload an invoice PDF or trigger a bundled test scenario to run Gemini extraction and
-          deterministic PO validation.
+          Upload an invoice PDF or choose a sample below. Gemini reads the invoice, and PayPilot
+          checks it against your vendors and purchase orders.
         </p>
       </div>
 
@@ -95,7 +95,7 @@ export function UploadPage() {
 
       {sampleSubmitError ? (
         <ErrorBanner
-          title="Could not enqueue sample scenario"
+          title="Could not start sample"
           code={sampleSubmitError.code}
           message={sampleSubmitError.message}
         />
@@ -103,13 +103,13 @@ export function UploadPage() {
 
       {samplesError ? (
         <ErrorBanner
-          title="Unable to load bundled sample scenarios"
+          title="Could not load samples"
           code={samplesError.code}
           message={samplesError.message}
           onRetry={handleLoadRetry}
         />
       ) : samples === null ? (
-        <LoadingPanel message="Loading sample invoice scenarios…" />
+        <LoadingPanel message="Loading sample invoices…" />
       ) : (
         <SamplePickerList
           samples={samples}

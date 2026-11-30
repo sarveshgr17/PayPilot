@@ -54,3 +54,4 @@ export function insertVendorIfAbsent(db: SqliteDb, vendor: Vendor): boolean {
     );
   return info.changes > 0;
 }
+

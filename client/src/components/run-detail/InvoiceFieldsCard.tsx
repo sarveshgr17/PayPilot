@@ -86,10 +86,10 @@ export function InvoiceFieldsCard({
     return (
       <section className="rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-slate-900">
-          Extracted vs. Validated Invoice Details
+          Invoice details
         </h2>
         <p className="mt-2 text-xs text-slate-500">
-          Waiting for Gemini extraction and deterministic normalisation outputs…
+          Reading the invoice…
         </p>
       </section>
     );
@@ -108,40 +108,40 @@ export function InvoiceFieldsCard({
     invalid?: boolean;
   }> = [
     {
-      label: 'Vendor Name',
+      label: 'Vendor name',
       rawDisplay: extracted.vendor_name.value ?? '—',
       found: extracted.vendor_name.found,
       confidence: extracted.vendor_name.confidence,
       validatedDisplay: normalised?.vendor_name_norm ?? '—',
     },
     {
-      label: 'Vendor Address',
+      label: 'Vendor address',
       rawDisplay: extracted.vendor_address.value ?? '—',
       found: extracted.vendor_address.found,
       confidence: extracted.vendor_address.confidence,
-      validatedDisplay: normalised?.vendor_address.value ?? 'Optional metadata',
+      validatedDisplay: normalised?.vendor_address.value ?? 'Not provided',
     },
     {
-      label: 'Vendor Tax ID',
+      label: 'Vendor tax ID',
       rawDisplay: extracted.vendor_tax_id.value ?? '—',
       found: extracted.vendor_tax_id.found,
       confidence: extracted.vendor_tax_id.confidence,
       validatedDisplay: normalised?.vendor_tax_id_norm ?? '—',
     },
     {
-      label: 'Invoice Number',
+      label: 'Invoice number',
       rawDisplay: extracted.invoice_number.value ?? '—',
       found: extracted.invoice_number.found,
       confidence: extracted.invoice_number.confidence,
       validatedDisplay: normalised?.invoice_number_norm ?? '—',
       validatedNote: normalised?.notes.includes('invoice_number matched PO reference')
-        ? 'Cleared by PO-collision guard'
+        ? 'Ignored because it matched the PO number'
         : undefined,
       invalid:
         normalised !== null && normalised.invoice_number_norm === null,
     },
     {
-      label: 'Invoice Date',
+      label: 'Invoice date',
       rawDisplay: extracted.invoice_date.value ?? '—',
       found: extracted.invoice_date.found,
       confidence: extracted.invoice_date.confidence,
@@ -150,7 +150,7 @@ export function InvoiceFieldsCard({
       invalid: normalised?.invoice_date_ambiguous === true,
     },
     {
-      label: 'Due Date',
+      label: 'Due date',
       rawDisplay: extracted.due_date.value ?? '—',
       found: extracted.due_date.found,
       confidence: extracted.due_date.confidence,
@@ -186,7 +186,7 @@ export function InvoiceFieldsCard({
       validatedDisplay: formatCents(normalised?.tax_cents, currency),
     },
     {
-      label: 'Invoice Total',
+      label: 'Invoice total',
       rawDisplay: formatDollarsNumber(extracted.total.value, currency),
       found: extracted.total.found,
       confidence: extracted.total.confidence,
@@ -200,11 +200,11 @@ export function InvoiceFieldsCard({
     <section className="rounded-lg border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-slate-900">
-          Extracted vs. Validated Invoice Details
+          Invoice details
         </h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          Side-by-side comparison separating raw Gemini PDF extraction (advisory confidence) from
-          deterministic TypeScript normalisation
+          Compares what Gemini read from the PDF with the cleaned values checked by deterministic
+          rules
         </p>
       </div>
 
@@ -213,8 +213,8 @@ export function InvoiceFieldsCard({
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               <th className="px-4 py-2.5">Field</th>
-              <th className="px-4 py-2.5">Extracted (Raw Printed)</th>
-              <th className="px-4 py-2.5">Validated / Normalised (TS)</th>
+              <th className="px-4 py-2.5">As printed</th>
+              <th className="px-4 py-2.5">Cleaned value</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -248,9 +248,9 @@ export function InvoiceFieldsCard({
               </tr>
             ))}
 
-            {/* Printed PO References */}
+            {/* Printed PO references */}
             <tr className="hover:bg-slate-50/60">
-              <td className="px-4 py-2.5 font-medium text-slate-700">PO References</td>
+              <td className="px-4 py-2.5 font-medium text-slate-700">PO references</td>
               <td className="px-4 py-2.5 font-mono text-slate-900">
                 {extracted.po_references.length > 0 ? extracted.po_references.join(', ') : '—'}
               </td>
@@ -264,12 +264,12 @@ export function InvoiceFieldsCard({
             {/* Rule-identified extra charges & discount disclosure */}
             <tr className="hover:bg-slate-50/60">
               <td className="px-4 py-2.5 font-medium text-slate-700">
-                Extra Charges &amp; Discounts
+                Extra charges &amp; discounts
               </td>
               <td className="px-4 py-2.5 text-slate-500">
                 {negativeLines.length > 0
-                  ? `${String(negativeLines.length)} negative/discount line item(s)`
-                  : 'No separate top-level discount field in extraction schema'}
+                  ? `${String(negativeLines.length)} discount line(s)`
+                  : 'None listed'}
               </td>
               <td className="px-4 py-2.5">
                 {extraCharges.length > 0 ? (
@@ -282,7 +282,7 @@ export function InvoiceFieldsCard({
                     ))}
                   </ul>
                 ) : (
-                  <span className="text-slate-500">None flagged by rule engine</span>
+                  <span className="text-slate-500">None found</span>
                 )}
               </td>
             </tr>
@@ -294,7 +294,7 @@ export function InvoiceFieldsCard({
       {normalised && normalised.consistency_findings.length > 0 ? (
         <div className="border-t border-slate-200 bg-amber-50/40 px-5 py-3">
           <h3 className="text-xs font-semibold text-slate-800">
-            Internal Consistency Checks
+            Consistency checks
           </h3>
           <ul className="mt-1.5 space-y-1 text-xs">
             {normalised.consistency_findings.map((finding, idx) => (
@@ -302,7 +302,7 @@ export function InvoiceFieldsCard({
                 key={`${finding.type}-${String(idx)}`}
                 className={finding.verified ? 'text-rose-800 font-medium' : 'text-amber-900'}
               >
-                [{finding.verified ? 'Verified contradiction' : 'Unverified warning'}]{' '}
+                [{finding.verified ? 'Confirmed mismatch' : 'Possible mismatch'}]{' '}
                 {finding.detail}
               </li>
             ))}
@@ -313,12 +313,12 @@ export function InvoiceFieldsCard({
       {/* Extracted & Normalised Line Items Table */}
       <div className="border-t border-slate-200 px-5 py-4">
         <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
-          Extracted Line Items ({String(extracted.line_items.length)})
+          Line items ({String(extracted.line_items.length)})
         </h3>
 
         {extracted.line_items.length === 0 ? (
           <p className="rounded border border-dashed border-slate-200 px-3 py-3 text-xs text-slate-500">
-            No line items were extracted from this document.
+            No line items found on this invoice.
           </p>
         ) : (
           <div className="overflow-x-auto rounded border border-slate-200">
@@ -327,8 +327,8 @@ export function InvoiceFieldsCard({
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
                   <th className="px-3 py-2">Description</th>
                   <th className="px-3 py-2 text-right">Qty</th>
-                  <th className="px-3 py-2 text-right">Extracted Unit Price</th>
-                  <th className="px-3 py-2 text-right">Validated Unit Price (_e4)</th>
+                  <th className="px-3 py-2 text-right">Unit price (as printed)</th>
+                  <th className="px-3 py-2 text-right">Unit price (cleaned)</th>
                   <th className="px-3 py-2 text-right">Amount</th>
                 </tr>
               </thead>
@@ -341,7 +341,7 @@ export function InvoiceFieldsCard({
                         <div>{line.description}</div>
                         {normLine ? (
                           <div className="font-mono text-[10px] text-slate-400">
-                            norm: {normLine.description_norm}
+                            cleaned: {normLine.description_norm}
                           </div>
                         ) : null}
                       </td>

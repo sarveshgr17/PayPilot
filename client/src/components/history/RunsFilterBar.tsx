@@ -39,14 +39,14 @@ export function RunsFilterBar({
             htmlFor="history-search"
             className="block text-[11px] font-medium text-slate-600"
           >
-            Search (Invoice #, PO #, Vendor, File, Run ID)
+            Search
           </label>
           <input
             id="history-search"
             type="search"
             value={value.search}
             onChange={(e) => onChange({ ...value, search: e.target.value })}
-            placeholder="e.g. NS2026, PO-2026-1004, Northstar…"
+            placeholder="Invoice #, PO #, vendor, or file…"
             className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
           />
         </div>
@@ -66,7 +66,7 @@ export function RunsFilterBar({
             }
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
           >
-            <option value="">All Decisions</option>
+            <option value="">All decisions</option>
             {DecisionSchema.options.map((dec) => (
               <option key={dec} value={dec}>
                 {dec}
@@ -80,7 +80,7 @@ export function RunsFilterBar({
             htmlFor="history-status"
             className="block text-[11px] font-medium text-slate-600"
           >
-            Pipeline Status
+            Status
           </label>
           <select
             id="history-status"
@@ -90,7 +90,7 @@ export function RunsFilterBar({
             }
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
           >
-            <option value="">All Statuses</option>
+            <option value="">All statuses</option>
             {RunStatusSchema.options.map((st) => (
               <option key={st} value={st}>
                 {st}
@@ -112,7 +112,7 @@ export function RunsFilterBar({
             onChange={(e) => onChange({ ...value, vendor: e.target.value })}
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
           >
-            <option value="">All Vendors</option>
+            <option value="">All vendors</option>
             {vendors.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name} ({v.id})
@@ -150,7 +150,7 @@ export function RunsFilterBar({
               htmlFor="history-date-from"
               className="block text-[11px] font-medium text-slate-600"
             >
-              Submitted From
+              From date
             </label>
             <input
               id="history-date-from"
@@ -166,7 +166,7 @@ export function RunsFilterBar({
               htmlFor="history-date-to"
               className="block text-[11px] font-medium text-slate-600"
             >
-              Submitted To
+              To date
             </label>
             <input
               id="history-date-to"

@@ -30,7 +30,7 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
       const data = await fetchHealth();
       setHealth(data);
     } catch (err) {
-      setHealthError(err instanceof Error ? err.message : 'Unable to reach /api/health');
+      setHealthError(err instanceof Error ? err.message : 'Could not reach the server');
     }
   }, []);
 
@@ -45,7 +45,7 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
       })
       .catch((err: unknown) => {
         if (!active || (err instanceof Error && err.name === 'AbortError')) return;
-        setHealthError(err instanceof Error ? err.message : 'Unable to reach /api/health');
+        setHealthError(err instanceof Error ? err.message : 'Could not reach the server');
       });
     return () => {
       active = false;
@@ -83,14 +83,14 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
         if (err.status === 401) {
           setNeedsSecretInput(true);
           setResetError(
-            'Demo mode is disabled. Enter ADMIN_RESET_SECRET to authorize resetting runs.',
+            'Reset is protected on this deployment. Enter the reset password to continue.',
           );
         } else {
           setResetError(`${err.code}: ${err.message}`);
         }
       } else {
         setResetError(
-          err instanceof Error ? err.message : 'Unable to reset demo data',
+          err instanceof Error ? err.message : 'Could not reset demo data',
         );
       }
     } finally {
@@ -111,8 +111,8 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
         {resetSuccess ? (
           <div className="flex items-center justify-between border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs text-emerald-900">
             <span>
-              Demo data reset complete ({String(resetSuccess.uploaded_files_deleted)} uploaded PDFs cleared,{' '}
-              {String(resetSuccess.history_inserted)} history rows seeded).
+              Demo data reset complete ({String(resetSuccess.uploaded_files_deleted)} uploaded PDFs removed,{' '}
+              {String(resetSuccess.history_inserted)} sample runs restored).
             </span>
             <button
               type="button"
@@ -131,14 +131,13 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
 
       <ModalDialog
         open={resetOpen}
-        title="Reset Demo Data"
+        title="Reset demo data"
         onClose={handleCloseReset}
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-slate-600">
-            This clears all processed invoice runs and stage logs, removes uploaded PDFs from
-            storage, restores default settings, and leaves bundled test scenarios and vendor/PO
-            reference data intact.
+            This clears all processed invoices, removes uploaded PDFs, and restores default
+            settings. Sample invoices and vendor and PO records stay untouched.
           </p>
 
           {needsSecretInput ? (
@@ -147,14 +146,14 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
                 htmlFor="admin-reset-secret-input"
                 className="block text-xs font-medium text-slate-700"
               >
-                Admin Reset Token
+                Reset password
               </label>
               <input
                 id="admin-reset-secret-input"
                 type="password"
                 value={adminSecret}
                 onChange={(e) => setAdminSecret(e.target.value)}
-                placeholder="Enter ADMIN_RESET_SECRET"
+                placeholder="Enter reset password"
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
                 autoComplete="off"
               />
@@ -182,7 +181,7 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
               onClick={() => void handleConfirmReset()}
               className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
             >
-              {resetBusy ? 'Resetting…' : 'Confirm Reset'}
+              {resetBusy ? 'Resetting…' : 'Confirm reset'}
             </button>
           </div>
         </div>

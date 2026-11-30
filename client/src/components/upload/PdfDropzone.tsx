@@ -55,7 +55,7 @@ export function PdfDropzone({ onUploadedRun }: PdfDropzoneProps) {
         setErrorMsg(err.message);
       } else {
         setErrorCode('UPLOAD_ERROR');
-        setErrorMsg(err instanceof Error ? err.message : 'PDF upload failed');
+        setErrorMsg(err instanceof Error ? err.message : 'Upload failed');
       }
     }
   };
@@ -89,10 +89,9 @@ export function PdfDropzone({ onUploadedRun }: PdfDropzoneProps) {
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-5">
       <div className="mb-4">
-        <h2 className="text-sm font-semibold text-slate-900">Upload Vendor Invoice PDF</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Upload an invoice PDF</h2>
         <p className="mt-1 text-xs text-slate-500">
-          Select or drop a digital or scanned PDF invoice (default limit: 10 MB, 10 pages max) to
-          enqueue an 8-stage validation run.
+          Drop a PDF invoice here or choose a file (up to 10 MB and 10 pages) to start checking it.
         </p>
       </div>
 
@@ -153,7 +152,7 @@ export function PdfDropzone({ onUploadedRun }: PdfDropzoneProps) {
             onClick={() => inputRef.current?.click()}
             className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            {uploading ? 'Uploading…' : 'Choose PDF File'}
+            {uploading ? 'Uploading…' : 'Choose PDF file'}
           </button>
 
           {uploading ? (
