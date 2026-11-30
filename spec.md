@@ -240,7 +240,8 @@ GEMINI_API_KEY (git-ignored from the first commit), GEMINI_MODEL, GEMINI_FALLBAC
 - GET /api/runs/:id/events: SSE stream with replay + 15s : ping heartbeat.
 - GET /api/runs/:id/file: PDF stream, same-origin framing allowed.
 - GET /api/stats; GET /api/vendors; GET /api/purchase-orders (with remaining balance); GET /api/samples.
-- POST /api/demo/reset: clears runs and stage logs, restores default settings, reseeds pre-warmed history. Open when DEMO_MODE=true; otherwise requires ADMIN_RESET_SECRET. UI includes a clearly labelled "Reset demo data" button.
+- V1.1 additions: POST /api/vendors, POST /api/purchase-orders/extract, POST /api/purchase-orders (see Section 14.3).
+- POST /api/demo/reset: clears runs and stage logs, restores default settings, removes user-created vendors and POs (V1.1: IDs that are not in the seed data), and reseeds pre-warmed history. Open when DEMO_MODE=true; otherwise requires ADMIN_RESET_SECRET. UI includes a clearly labelled "Reset demo data" button.
 - GET /api/health.
 - Tier 2: POST /api/runs/:id/review, GET/PUT /api/settings.
 - All request bodies validated with Zod; one consistent error shape; no stack traces to the client.
@@ -249,7 +250,7 @@ GEMINI_API_KEY (git-ignored from the first commit), GEMINI_MODEL, GEMINI_FALLBAC
 
 - Render native Node service (single service): Express serves built /client/dist. Build step installs and builds shared, client, and server; start step runs compiled server. better-sqlite3 must install from a prebuilt binary on Node 24.
 - Early deploy checkpoint: Deploy a bare version (health route, one SQLite write/read, one SSE stream) right after the pipeline foundation works, so binary or proxy issues surface early.
-- Boot sequence: Migrate, seed vendors/POs/settings (idempotent), load fixtures into extraction_cache, copy bundled sample PDFs into place, insert pre-warmed history if runs table is empty.
+- Boot sequence: Migrate, seed vendors/POs/settings (idempotent; never overwrites user-created vendors or POs), load fixtures into extraction_cache, copy bundled sample PDFs into place, insert pre-warmed history if runs table is empty.
 - Ephemeral disk: Free instances sleep and lose local files. Uploaded files are not durable; bundled samples and seeded history always are. Either keep the instance awake (health-check ping) or use a paid starter instance during interview week.
 - Demo runbook (DEMO.md): Start every take with a reset; run samples in a fixed order (1, 2, 3, 4a/4b/4c, 5, 6, 7, 8). Rehearse on the deployed URL from a private window. Keep a recorded backup of a clean run.
 
@@ -275,6 +276,178 @@ GEMINI_API_KEY (git-ignored from the first commit), GEMINI_MODEL, GEMINI_FALLBAC
 - Each pipeline stage in its own file; plain functions over abstractions.
 - Run npm run check before finishing every task and show the output. Show proof for every acceptance criterion.
 - Never write secrets to files; .env is git-ignored.
+- V1.1 work must not modify the protected files listed in Section 14.0.
 
 13. Out of Scope (Interview: "What I'd Build Next")
     Batch upload and distributed queues; multi-currency and international tax engines; live email ingestion and automated sending; 3-way matching and ERP write-back; on-PDF highlighting of extracted values; token and cost dashboards; CSV export and multi-tenant authentication.
+
+# 14. V1.1 — Vendor Registration and PDF-Based Purchase Order Onboarding
+
+## 14.0 Scope, decisions and baseline
+
+V1.1 adds two reference-data onboarding workflows while preserving Sections 0–13 and all existing V1 behaviour:
+
+- **Vendor:** entered manually through the existing reference-data page (Vendors & POs).
+- **Purchase Order:** uploaded as a PDF, extracted by Gemini into a draft, reviewed and corrected by the AP clerk, associated with a registered Vendor, and saved only after explicit confirmation.
+
+This is not a UI redesign. Follow the UI conventions that exist when the work starts (layout, navigation, colours, typography, spacing, plain-language labels in sentence case, no technical terms on screen). Add only the controls and forms these workflows need. Do not change invoice extraction, the eight-stage invoice pipeline, matching algorithms, deterministic rules, decision precedence, money conventions, seeded fixtures or expected scenario outcomes.
+
+**Locked V1.1 decisions**
+
+| Topic | Decision |
+| :--- | :--- |
+| Vendor tax ID | **Required when status is `approved`**, optional when `blocked`. Reason: under the locked V1 tax-ID rule (Section 0), an invoice from a vendor with no stored tax ID is always Flagged for review, so allowing approved vendors without one would silently create vendors whose invoices can never be auto-approved. |
+| Reference data and demo reset | **`POST /api/demo/reset` removes user-created vendors and POs** (those whose IDs are not in the seed data) after clearing runs, then reseeds. Reset therefore always restores the exact seed reference data that the 8 scenarios depend on. Ordinary restarts keep user-created records when storage is persistent. |
+| Money over the API | Decimal **strings** (for example `"1234.50"`), never JSON floats. The server converts them to integer cents and `_e4` values. |
+| PO extraction caching | No database cache. A small bounded in-memory cache keyed by `(sha256, po_extraction_version)` is allowed so repeated demo uploads of the same sample PDF do not call Gemini again. It is never shared with the invoice `extraction_cache`. |
+| Duplicate and similar vendors | Exact conflicts are rejected (409). A merely similar name needs an explicit confirmation from the clerk (see 14.1). |
+| Document type | Gemini returns an advisory `document_type` hint; the UI warns if it is not a purchase order. It never blocks. |
+
+**Protected files (do not modify in any V1.1 task):** `server/src/pipeline/**`, `server/src/rules/**`, the invoice extraction service and prompt, `ExtractedInvoice` and `NormalisedInvoice`, `server/test-invoices/*.pdf`, `scenarios.json`, `ground_truth.json` and the recorded fixtures. Reusing an exported helper from these locations is allowed; changing it is not. If a task seems to require a change there, stop and ask.
+
+**Baseline:** before Task 1, run `npm run check` and record the passing test count. Every task must end with at least that count. V1 gaps that exist today (see the README's known limitations) are out of scope for V1.1 and must not be fixed as a side effect.
+
+## 14.1 Vendor registration (manual entry)
+
+Add an `Add vendor` action to the existing Vendors section. The clerk enters:
+
+- `name`: required, 2 to 200 characters after trimming.
+- `aliases`: optional, up to 10 entries, each 2 to 200 characters.
+- `tax_id`: required for `approved`; optional for `blocked` (blank is stored as `null`). Normalised with the existing helper; after normalisation it must be 5 to 20 alphanumeric characters.
+- `status`: required explicit selection, `approved` or `blocked` (no pre-selected default).
+
+Add `POST /api/vendors`. The server validates with a shared Zod schema, normalises the name with the existing vendor-normalisation logic, normalises and de-duplicates aliases, and rejects with `409`:
+
+- a normalised name equal to another vendor's normalised name or alias;
+- an alias equal to another vendor's normalised name or alias, or duplicated within the request;
+- a non-null normalised tax ID already stored on another vendor (two vendors sharing one tax ID is a fraud or duplicate-record signal).
+
+**Similar names.** If the normalised name or any alias scores above `vendor_match_probable_threshold` against an existing vendor (using the existing similarity function), the server returns `409` with code `similar_vendor`, naming the closest vendor and its score, unless the request includes `confirm_similar: true`. The form shows "A similar vendor exists: X. Add anyway?". Reason: similar vendor names make invoice vendor matching ambiguous for both vendors.
+
+The server generates `id` in the existing `VND-###` convention inside a transaction (or retries on a primary-key conflict), never reusing an ID, and generates `normalized_name` and `created_at`. The client never supplies these. A blocked vendor stays blocked under the V1 decision rules.
+
+After creation, show confirmation and refresh the vendor list without a full-page reload. Show validation and conflict errors, and prevent duplicate submissions (disable the button while a request is in flight; a repeated request returns `409`, never a second record).
+
+## 14.2 Purchase Order: PDF upload, extraction and review
+
+### Workflow
+
+Add an `Add purchase order` action to the existing Purchase Orders section.
+
+1. The clerk uploads one PO PDF.
+2. The server validates the PDF and sends it to Gemini for PO-specific extraction.
+3. The application shows an editable review form containing the draft.
+4. The clerk explicitly selects a registered Vendor from the vendor list (no pre-selected option; the UI may highlight a suggested match by name similarity).
+5. The clerk corrects or supplies missing values and confirms.
+6. The server validates, calculates all amounts and saves the PO.
+7. The PO list refreshes and shows the new record.
+
+Gemini output is untrusted draft data and is never saved without human review and confirmation. If the supplier is not registered, the clerk creates it through Add vendor first. Vendors are never created implicitly. A PO PDF is not an invoice: it is never submitted to `POST /api/runs`, never creates an invoice run, never enters the invoice pipeline, never consumes PO budget and never emits invoice SSE events.
+
+### PO extraction
+
+Create a separate `ExtractedPurchaseOrder` schema in `shared/src/` and a dedicated prompt and service. Do not modify or reuse `ExtractedInvoice` or the invoice prompt. Use the existing `@google/genai` integration and configured models (primary with fallback, same retry behaviour).
+
+Use the same field convention as invoices: each field is `{ value | null, found, confidence }`. Fields: `po_reference`, `supplier_name`, `currency`, `valid_from`, `valid_until`, `subtotal`, `tax_amount`, `total`, plus `line_items` (`description`, `quantity`, `unit_price`, `amount`) and an advisory `document_type` (`purchase_order`, `invoice`, `other`, `unclear`). Dates and money are returned as the exact printed text so deterministic code parses them. Missing or illegible values are `null`; Gemini must not guess or infer a validity period from an unrelated issue or order date. Confidence is advisory only.
+
+The extraction endpoint returns a transient draft. It never writes to `runs`, `stage_logs` or the invoice `extraction_cache`.
+
+**Prefill rules:** a date field is prefilled only if the existing date parser reads it unambiguously (for example `2026-11-10`); ambiguous text such as `04/05/2026` leaves the field empty and shows the printed text beside it. Currency is prefilled only if the printed currency is an unambiguous USD indicator under the existing currency normalisation; otherwise the clerk selects `USD` explicitly (the only option).
+
+### Review and validation
+
+The clerk must explicitly confirm these persisted values:
+
+- PO reference.
+- Registered `vendor_id` (shown with the vendor's name and status; creating a PO never changes vendor status, and a blocked vendor's PO does not override V1 blocked-vendor behaviour).
+- Currency `USD`.
+- `valid_from` and `valid_until` as valid ISO dates with `valid_from <= valid_until`. If `valid_until` is already in the past, show a warning that the PO will be treated as expired; saving is still allowed.
+- Status `open` or `closed` (default `open`).
+- At least one and at most 100 line items.
+- Tax amount, including an explicit confirmation when it is zero. Missing tax is never assumed to be zero.
+
+**Reuse the existing PO entity:** `id` is the PO reference; `vendor_id`, `currency`, `valid_from`, `valid_until`, `status`, `line_items` (`line_number`, `description`, `quantity`, `unit_price_e4`, `amount_cents`), `subtotal_cents`, `tax_cents`, `total_cents`, `created_at`.
+
+**The stored `id` must be resolvable by invoice lookup.** Before implementing, inspect how seeded IDs (for example `PO-2026-1001`) relate to the existing PO-reference normalisation and to the lookup in `po_match`, and store the form that lookup compares against. A test must prove that a PO saved from the typed reference `po 2026 2501` is found when an invoice prints `PO-2026-2501`. Duplicate detection compares normalised references, so two spellings of the same reference cannot both be saved (`409`).
+
+**Server-side validation:** vendor exists (`404` otherwise); no duplicate normalised reference; currency `USD`; ISO dates; status; descriptions non-empty and at most 500 characters; quantity greater than 0 and at most 1,000,000 with at most 4 decimal places; unit price greater than 0 and at most 1,000,000.00 with at most 4 decimal places; tax a non-negative decimal with at most 2 decimal places.
+
+**Calculation (authoritative, server only).** The client's `amount_cents`, `subtotal_cents` and `total_cents` are ignored.
+
+- Convert quantity to a scaled integer (× 10,000) and unit price to `unit_price_e4`.
+- Line amount in cents = quantity × unit price, **rounded half up to the nearest cent**, computed with exact integer arithmetic (use `BigInt` for the product, which can exceed the safe-integer range).
+- `subtotal_cents` = sum of line amounts; `total_cents` = `subtotal_cents + tax_cents`.
+- Put the helper in one module with tests for half-cent boundaries, 4-decimal quantities and large values.
+
+**Printed-value cross-check.** Compare the printed subtotal, tax and total (and printed line amounts, when present) with the calculated values using the existing `tax_rounding_tolerance_cents` setting. If they differ by more than that, show the discrepancy next to the fields and require the clerk to correct the data (for example by adding a missing shipping line) before saving. Never silently substitute either value.
+
+### Temporary PDF handling
+
+One PDF per attempt. Reuse the existing signature, size (`max_upload_size_mb`) and page-limit (`max_pages`) validation. Prefer in-memory handling for the upload (the size limit is small) so nothing is written to disk. If a temporary file is used, give it a server-generated name (never the client filename), and delete it in a `finally` path so success, failure and client cancellation all clean up. Do not store PO PDFs permanently, add a PDF path to the PO entity or build a document archive.
+
+## 14.3 API additions
+
+Existing V1 endpoints and response contracts are unchanged. V1.1 adds:
+
+- `POST /api/vendors`: JSON `name`, optional `aliases`, optional `tax_id`, `status`, optional `confirm_similar`. Returns the created Vendor (`201`).
+- `POST /api/purchase-orders/extract`: multipart PDF, field `file`. Returns a transient draft (`200`). Does not persist anything.
+- `POST /api/purchase-orders`: JSON with reviewed PO fields, selected `vendor_id`, confirmed dates, status, tax and line items (money as decimal strings). The server recalculates, persists and returns the created PO (`201`).
+
+Status codes: `400` invalid input; `404` vendor not found; `409` duplicates or `similar_vendor`; `413` oversized PDF; `422` a valid PDF that cannot produce a usable draft (safe, actionable message); `429` rate limited; `503` extraction temporarily unavailable (Gemini rate limit or outage after retry and fallback; the message tells the clerk to try again shortly or enter nothing yet). Apply the existing rate limiter to all three endpoints (`extract` calls Gemini, so it matters most). Follow the existing error shape and route conventions; never expose stack traces or raw database errors. All request and response schemas live in `shared/src/` as Zod schemas, and the client imports them.
+
+## 14.4 Persistence, UI and reset
+
+Reuse the existing `vendors` and `purchase_orders` tables and typed repositories (the current schema already enforces the status values, non-negative amounts and `valid_from <= valid_until`). Inspect the actual schema first; no migration is expected unless a specific missing constraint is identified and justified. No table is needed for transient PO drafts.
+
+- New records appear immediately through `GET /api/vendors` and `GET /api/purchase-orders` and are used by matching on the next run without a restart. Matching must read the database on every run; no module-level caching of vendors or POs.
+- They survive ordinary restarts when the configured storage is persistent.
+- **Demo reset removes user-created vendors and POs** (IDs not in the seed data), in this order: runs and stage logs, then user-created POs, then user-created vendors, then reseed. Reset never touches seed vendors or POs. Seed operations stay idempotent and never overwrite user-created records.
+- Creating a PO does not create billing history or consume PO budget; only qualifying invoice runs affect the PO ledger.
+- UI: the manual Vendor form and the PO upload, review and confirmation flow use existing components and styling, with clear loading, extraction, validation, cancellation, error and success states, labelled fields and keyboard access. No inline style attributes (the server's CSP forbids them). Refresh the relevant list after saving. Do not redesign other pages or the application shell.
+
+## 14.5 Testing and definition of done
+
+Use Vitest and the existing conventions. Tests use a mocked Gemini client; live Gemini verification is a separate, manual check against the committed sample PO PDFs and their ground-truth file, and the report must say which is which.
+
+Test data: the generator also emits one or two synthetic PO PDFs, a matching synthetic invoice, and a ground-truth file into `server/test-invoices/v1_1/`. These are **not** listed in `scenarios.json` and must not change the bytes of the 10 existing PDFs (verify their SHA-256 before and after).
+
+Verify:
+
+- Vendor: creation, optional fields, normalisation, generated IDs (including under concurrent requests), persistence; rejection of duplicate names, alias conflicts, duplicate tax IDs, missing tax ID for approved vendors and out-of-range lengths; the `similar_vendor` confirmation flow; repeated submission yields `409`.
+- PO extraction: PDF validation; missing values are not guessed; ambiguous dates are left blank; failure and cancellation leave no temporary file, no records and no invoice runs; `422` and `503` mappings.
+- PO review: editable; requires explicit vendor selection and confirmation before saving; the PO reference lookup test in 14.2.
+- PO validation: missing vendor, duplicate reference (including different spellings), unsupported currency, invalid dates or status, invalid line items and tax, over-limit values.
+- Calculation: half-cent rounding, 4-decimal quantities, very large values, subtotal and total, printed-value discrepancy blocking save.
+- New records appear in the reference views and are used by matching without a restart.
+- Reset: user-created vendors and POs are removed, seed data is untouched, and the 8 scenarios give their expected outcomes afterwards.
+- End to end: create a vendor (with tax ID) → upload the synthetic PO → review and confirm → process the synthetic invoice that references both and prints the vendor's tax ID → the existing pipeline matches them and V1 decision rules apply unchanged.
+- Rate limiting on the three endpoints.
+- All 8 original scenarios and the existing upload, SSE, Run Detail, history, dashboard and PO ledger behaviour still work.
+
+Run `npm run check` and show the real output. Do not change original fixtures or expected outcomes to make tests pass.
+
+## 14.6 Implementation sequence
+
+Work on a git branch (for example `v1.1`) and tag the current V1 state first, so V1 stays available if V1.1 is not finished. Complete and review each task before the next, and commit after each.
+
+0. **Baseline:** run `npm run check`; record the passing test count and the SHA-256 of the 10 original PDFs.
+1. **Architecture inspection:** inspect entities, repositories, routes, migrations, shared schemas, Gemini and PDF utilities, `po_match` lookup and ReferenceDataPage. Return a file-level plan only; no code changes.
+2. **Vendor backend:** shared contracts, `POST /api/vendors`, normalisation, conflict and similarity checks, persistence, tests.
+3. **Vendor frontend:** Add vendor form, typed API integration, validation, feedback, list refresh.
+4. **PO backend:** extraction schema, prompt and service; `POST /api/purchase-orders/extract`; money helper; validation; `POST /api/purchase-orders`; tests. No change to invoice extraction or processing.
+5. **PO frontend:** upload, extraction feedback, editable review form, explicit vendor selection, confirmation, save, list refresh.
+6. **Reset, integration and regression:** reset behaviour, the end-to-end test, all original regressions, `npm run check`; update the README, DEMO.md and API notes; review the final diff against the protected-files list.
+
+For every task: read this specification first, state the intended files before editing, keep one concern per task, reuse existing conventions, avoid new dependencies, run `npm run check` and show the output, and report assumptions and deviations. Stop and ask if a task would change a locked V1 rule or a protected file.
+
+## 14.7 Demo flow (for DEMO.md)
+
+1. Reset demo data.
+2. Add vendor: name, tax ID, status approved.
+3. Add purchase order: upload the sample PO PDF, review the draft, pick the vendor, confirm, save.
+4. Process the matching sample invoice and show the match and the decision.
+5. Reset demo data (removes the vendor and PO you added).
+
+## 14.8 Out of scope
+
+Vendor or PO editing or deletion (reset is the only removal path); blank or manual PO creation without a PDF; bulk import; permanent PO PDF storage; multi-currency; international tax engines; multi-PO or implied PO matching; goods-receipt or three-way matching; vendor approval workflows or vendor merging; audit log of reference-data changes; human review queues; login, roles or multi-tenancy; ERP synchronisation; document-type enforcement beyond the advisory warning; changes to invoice extraction, matching, rules, risk scoring or decision precedence; and any global UI redesign.
