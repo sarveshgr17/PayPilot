@@ -11,6 +11,7 @@ import {
   toGroundTruthEntry,
   toScenarioManifestEntry,
 } from './scenarios.js';
+import { generateV11TestPack } from './po-pack.js';
 
 export const DEFAULT_TEST_INVOICES_DIR = path.join(
   REPO_ROOT,
@@ -99,17 +100,38 @@ const isCliEntry =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isCliEntry) {
-  generateTestPack()
-    .then((result) => {
-      console.info(
-        `[generate-invoices] Generated ${String(result.scenarios.length)} PDFs + manifests in ${result.outputDir}`,
-      );
-      for (const file of result.files) {
-        console.info(`  - ${file.file_name} (${String(file.bytes)} bytes, sha256=${file.sha256})`);
-      }
-    })
-    .catch((err: unknown) => {
-      console.error('[generate-invoices] Failed:', err);
-      process.exit(1);
-    });
+  const args = new Set(process.argv.slice(2));
+  if (args.has('--v1_1')) {
+    generateV11TestPack()
+      .then((result) => {
+        console.info(
+          `[generate-invoices] Generated V1.1 artifacts in ${result.outputDir}`,
+        );
+        for (const file of result.files) {
+          console.info(
+            `  - ${file.file_name} (${String(file.bytes)} bytes, sha256=${file.sha256})`,
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        console.error('[generate-invoices] V1.1 generation failed:', err);
+        process.exit(1);
+      });
+  } else {
+    generateTestPack()
+      .then((result) => {
+        console.info(
+          `[generate-invoices] Generated ${String(result.scenarios.length)} PDFs + manifests in ${result.outputDir}`,
+        );
+        for (const file of result.files) {
+          console.info(
+            `  - ${file.file_name} (${String(file.bytes)} bytes, sha256=${file.sha256})`,
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        console.error('[generate-invoices] Failed:', err);
+        process.exit(1);
+      });
+  }
 }

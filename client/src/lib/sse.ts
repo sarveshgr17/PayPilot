@@ -1,12 +1,21 @@
 import {
+  BilledLineSchema,
+  DecisionReasonSchema,
+  DecisionSchema,
+  ExtractedInvoiceSchema,
+  NormalisedInvoiceSchema,
   PIPELINE_STAGES,
+  PoMatchResultSchema,
+  RuleResultSchema,
   SseRunEventSchema,
+  VendorMatchResultSchema,
   type Decision,
   type SseRunEvent,
   type StageLogRecord,
   type StageName,
   type StageStatus,
 } from '@paypilot/shared';
+import type { ParsedRunDetail } from './api';
 
 export { PIPELINE_STAGES };
 
@@ -169,5 +178,175 @@ export function mergeStageLogsIntoLiveState(
   return {
     ...state,
     stages: nextStages,
+  };
+}
+
+/**
+ * Extract the matched PO ID from a `po_match` stage completion event when valid.
+ */
+export function extractPoIdFromSseEvent(event: SseRunEvent): string | null {
+  if (event.type !== 'stage_completed' || event.stage !== 'po_match' || !event.data) {
+    return null;
+  }
+  const parsed = PoMatchResultSchema.safeParse(event.data);
+  return parsed.success ? (parsed.data.po?.id ?? null) : null;
+}
+
+/**
+ * Fold intermediate `stage_completed` and terminal SSE payloads directly into `ParsedRunDetail`
+ * so live progress updates render immediately without issuing intermediate GET requests per stage.
+ */
+export function applySseEventToRunDetail(
+  detail: ParsedRunDetail,
+  event: SseRunEvent,
+): ParsedRunDetail {
+  let nextRaw = detail.raw;
+  let nextRun = detail.raw.run;
+  let nextVendorMatch = detail.vendorMatch;
+  let nextPoMatch = detail.poMatch;
+
+  if (event.type === 'stage_started' && event.stage && nextRun.status === 'queued') {
+    nextRun = { ...nextRun, status: 'running' };
+  }
+
+  if (event.type === 'stage_completed' && event.stage && event.status === 'success' && event.data) {
+    switch (event.stage) {
+      case 'intake': {
+        if (typeof event.data.sha256 === 'string') {
+          nextRun = { ...nextRun, file_hash: event.data.sha256 };
+        }
+        break;
+      }
+      case 'extraction': {
+        if (event.data.invoice !== undefined) {
+          const parsed = ExtractedInvoiceSchema.safeParse(event.data.invoice);
+          if (parsed.success) {
+            nextRaw = { ...nextRaw, extracted: parsed.data };
+          }
+        }
+        break;
+      }
+      case 'normalisation': {
+        if (event.data.normalised !== undefined) {
+          const parsed = NormalisedInvoiceSchema.safeParse(event.data.normalised);
+          if (parsed.success) {
+            nextRaw = { ...nextRaw, normalised: parsed.data };
+            nextRun = {
+              ...nextRun,
+              vendor_name_norm: parsed.data.vendor_name_norm,
+              invoice_number_norm: parsed.data.invoice_number_norm,
+              invoice_date: parsed.data.invoice_date_iso,
+              invoice_total_cents: parsed.data.total_cents,
+            };
+          }
+        }
+        break;
+      }
+      case 'vendor_check': {
+        const parsed = VendorMatchResultSchema.safeParse(event.data);
+        if (parsed.success) {
+          nextVendorMatch = parsed.data;
+          nextRaw = { ...nextRaw, vendor_match: event.data };
+          nextRun = { ...nextRun, vendor_id: parsed.data.matched_vendor?.id ?? null };
+        }
+        break;
+      }
+      case 'po_match': {
+        const parsed = PoMatchResultSchema.safeParse(event.data);
+        if (parsed.success) {
+          nextPoMatch = parsed.data;
+          nextRaw = { ...nextRaw, po_match: event.data };
+          nextRun = { ...nextRun, po_id: parsed.data.po?.id ?? null };
+        }
+        break;
+      }
+      case 'rules': {
+        if (event.data.rules !== undefined) {
+          const parsedRules = RuleResultSchema.array().safeParse(event.data.rules);
+          if (parsedRules.success) {
+            nextRaw = { ...nextRaw, rules: parsedRules.data };
+          }
+        }
+        if (event.data.billed_lines !== undefined) {
+          const parsedLines = BilledLineSchema.array().safeParse(event.data.billed_lines);
+          if (parsedLines.success) {
+            nextRun = { ...nextRun, billed_lines: parsedLines.data };
+          }
+        }
+        break;
+      }
+      case 'decision': {
+        const parsedDecision =
+          event.data.decision !== undefined ? DecisionSchema.safeParse(event.data.decision) : null;
+        const parsedReasons =
+          event.data.decision_reasons !== undefined
+            ? DecisionReasonSchema.array().safeParse(event.data.decision_reasons)
+            : null;
+        const parsedLines =
+          event.data.billed_lines !== undefined
+            ? BilledLineSchema.array().safeParse(event.data.billed_lines)
+            : null;
+        const riskScore =
+          typeof event.data.risk_score === 'number' &&
+          Number.isInteger(event.data.risk_score) &&
+          event.data.risk_score >= 0 &&
+          event.data.risk_score <= 100
+            ? event.data.risk_score
+            : null;
+
+        nextRun = {
+          ...nextRun,
+          ...(parsedDecision?.success ? { decision: parsedDecision.data } : {}),
+          ...(riskScore !== null ? { risk_score: riskScore } : {}),
+          ...(parsedReasons?.success ? { decision_reasons: parsedReasons.data } : {}),
+          ...(parsedLines?.success ? { billed_lines: parsedLines.data } : {}),
+        };
+        break;
+      }
+      case 'explanation': {
+        if (typeof event.data.explanation === 'string') {
+          nextRun = {
+            ...nextRun,
+            explanation: event.data.explanation,
+            status: 'completed',
+            completed_at: event.timestamp,
+          };
+        }
+        break;
+      }
+    }
+  } else if (event.type === 'run_completed') {
+    const parsedDecision = event.decision ? DecisionSchema.safeParse(event.decision) : null;
+    nextRun = {
+      ...nextRun,
+      status: 'completed',
+      completed_at: event.timestamp,
+      ...(parsedDecision?.success ? { decision: parsedDecision.data } : {}),
+    };
+  } else if (event.type === 'run_failed') {
+    nextRun = {
+      ...nextRun,
+      status: 'failed',
+      error_message: event.error ?? nextRun.error_message,
+      completed_at: event.timestamp,
+    };
+  }
+
+  if (nextRun !== nextRaw.run) {
+    nextRaw = { ...nextRaw, run: nextRun };
+  }
+
+  if (
+    nextRaw === detail.raw &&
+    nextVendorMatch === detail.vendorMatch &&
+    nextPoMatch === detail.poMatch
+  ) {
+    return detail;
+  }
+
+  return {
+    raw: nextRaw,
+    vendorMatch: nextVendorMatch,
+    poMatch: nextPoMatch,
   };
 }

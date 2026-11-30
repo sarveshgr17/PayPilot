@@ -136,8 +136,8 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-slate-600">
-            This clears all processed invoices, removes uploaded PDFs, and restores default
-            settings. Sample invoices and vendor and PO records stay untouched.
+            This clears processed invoices, removes uploaded PDFs and added vendors or purchase
+            orders, and restores default settings and sample data.
           </p>
 
           {needsSecretInput ? (

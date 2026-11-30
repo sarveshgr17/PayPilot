@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { RunRecord, StageName } from '@paypilot/shared';
 import {
   STAGE_DESCRIPTIONS,
@@ -95,18 +96,29 @@ export function ProgressStepper({
   connectionState,
   onReconnect,
 }: ProgressStepperProps) {
+  const [showCompletedSteps, setShowCompletedSteps] = useState(false);
   const failedStage = PIPELINE_STAGES.find((stageName) => stages[stageName].status === 'failed');
   const durationMs = run.status === 'completed' ? computeRunDurationMs(run, stages) : null;
+  const isCompleted = run.status === 'completed';
+  const stepsVisible = !isCompleted || showCompletedSteps;
 
   return (
     <section
-      className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5"
+      className="rounded-lg border border-slate-200 bg-white px-4 py-3 sm:px-5"
       aria-label="Invoice processing progress"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">Progress</h2>
-
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {isCompleted ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
+              All 8 checks finished
+              {durationMs !== null ? ` in ${formatDurationSeconds(durationMs)}` : ''}
+            </span>
+          ) : (
+            <h2 className="text-sm font-semibold text-slate-900">Processing progress</h2>
+          )}
+
           {connectionState === 'reconnecting' || connectionState === 'connecting' ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-900">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-600" aria-hidden="true" />
@@ -132,46 +144,53 @@ export function ProgressStepper({
             </span>
           ) : null}
 
-          {run.status === 'completed' ? (
-            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700 tabular-nums">
-              {durationMs !== null
-                ? `Completed in ${formatDurationSeconds(durationMs)}`
-                : 'Completed'}
-            </span>
-          ) : run.status === 'failed' ? (
+          {run.status === 'failed' ? (
             <span className="inline-flex items-center rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 font-medium text-rose-900">
               {failedStage ? `Failed at ${STAGE_LABELS[failedStage]}` : 'Processing failed'}
             </span>
           ) : null}
         </div>
+
+        {isCompleted ? (
+          <button
+            type="button"
+            aria-expanded={showCompletedSteps}
+            onClick={() => setShowCompletedSteps((prev) => !prev)}
+            className="text-xs font-medium text-slate-500 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+          >
+            {showCompletedSteps ? 'Hide steps' : 'Show steps'}
+          </button>
+        ) : null}
       </div>
 
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-        {PIPELINE_STAGES.map((stageName, index) => {
-          const stage = stages[stageName];
-          const style = STEP_STYLE[stage.status];
-          return (
-            <li
-              key={stageName}
-              title={STAGE_DESCRIPTIONS[stageName]}
-              aria-current={stage.status === 'running' ? 'step' : undefined}
-              className={`rounded-md border px-2.5 py-2 transition-colors ${style.container}`}
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${style.badge}`}
-                >
-                  {renderStepIcon(stage.status, index + 1)}
-                </span>
-                <span className={`text-[10px] ${style.label}`}>{style.statusText}</span>
-              </div>
-              <p className={`mt-1.5 text-xs font-medium leading-tight ${style.title}`}>
-                {STAGE_LABELS[stageName]}
-              </p>
-            </li>
-          );
-        })}
-      </ol>
+      {stepsVisible ? (
+        <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+          {PIPELINE_STAGES.map((stageName, index) => {
+            const stage = stages[stageName];
+            const style = STEP_STYLE[stage.status];
+            return (
+              <li
+                key={stageName}
+                title={STAGE_DESCRIPTIONS[stageName]}
+                aria-current={stage.status === 'running' ? 'step' : undefined}
+                className={`rounded-md border px-2.5 py-2 transition-colors ${style.container}`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${style.badge}`}
+                  >
+                    {renderStepIcon(stage.status, index + 1)}
+                  </span>
+                  <span className={`text-[10px] ${style.label}`}>{style.statusText}</span>
+                </div>
+                <p className={`mt-1.5 text-xs font-medium leading-tight ${style.title}`}>
+                  {STAGE_LABELS[stageName]}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
     </section>
   );
 }

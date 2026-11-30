@@ -1,7 +1,10 @@
 import {
   ApiErrorSchema,
+  CreatePurchaseOrderResponseSchema,
   CreateRunResponseSchema,
+  CreateVendorResponseSchema,
   DemoResetResponseSchema,
+  ExtractPurchaseOrderResponseSchema,
   HealthResponseSchema,
   ListRunsQuerySchema,
   ListRunsResponseSchema,
@@ -13,8 +16,13 @@ import {
   SamplesListResponseSchema,
   VendorMatchResultSchema,
   VendorsListResponseSchema,
+  type CreatePurchaseOrderRequest,
+  type CreatePurchaseOrderResponse,
   type CreateRunResponse,
+  type CreateVendorRequest,
+  type CreateVendorResponse,
   type DemoResetResponse,
+  type ExtractPurchaseOrderResponse,
   type HealthResponse,
   type ListRunsQuery,
   type ListRunsResponse,
@@ -266,4 +274,87 @@ export function getRunPdfUrl(runId: string): string {
 
 export function getRunEventsUrl(runId: string): string {
   return `/api/runs/${encodeURIComponent(runId)}/events`;
+}
+
+export function createVendor(
+  payload: CreateVendorRequest,
+  signal?: AbortSignal,
+): Promise<CreateVendorResponse> {
+  return fetchTypedJson('/api/vendors', CreateVendorResponseSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+/**
+ * Upload a PO PDF to POST /api/purchase-orders/extract with real upload progress and abort support.
+ */
+export function extractPurchaseOrderPdf(
+  file: File,
+  onUploadProgress?: (percent: number) => void,
+): { promise: Promise<ExtractPurchaseOrderResponse>; abort: () => void } {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<ExtractPurchaseOrderResponse>((resolve, reject) => {
+    xhr.open('POST', '/api/purchase-orders/extract');
+
+    xhr.upload.onprogress = (event) => {
+      if (!onUploadProgress) return;
+      if (event.lengthComputable && event.total > 0) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onUploadProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const json: unknown = JSON.parse(xhr.responseText);
+          resolve(ExtractPurchaseOrderResponseSchema.parse(json));
+        } catch {
+          reject(
+            new ApiClientError(
+              xhr.status,
+              'INVALID_RESPONSE',
+              'Server returned an unexpected extraction response',
+            ),
+          );
+        }
+        return;
+      }
+      reject(parseApiErrorPayload(xhr.status, xhr.responseText));
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new ApiClientError(0, 'NETWORK_ERROR', 'Network failure while reading purchase order PDF'),
+      );
+    };
+
+    xhr.onabort = () => {
+      reject(new ApiClientError(0, 'EXTRACTION_ABORTED', 'Purchase order extraction was cancelled'));
+    };
+
+    const formData = new FormData();
+    formData.append('file', file);
+    xhr.send(formData);
+  });
+
+  return {
+    promise,
+    abort: () => xhr.abort(),
+  };
+}
+
+export function createPurchaseOrder(
+  payload: CreatePurchaseOrderRequest,
+  signal?: AbortSignal,
+): Promise<CreatePurchaseOrderResponse> {
+  return fetchTypedJson('/api/purchase-orders', CreatePurchaseOrderResponseSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
 }

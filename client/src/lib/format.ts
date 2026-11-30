@@ -91,6 +91,18 @@ export function formatUnitPriceE4(unitPriceE4: number | null | undefined): strin
   }).format(dollars);
 }
 
+export function formatQuantity(quantity: number | null | undefined): string {
+  if (quantity === null || quantity === undefined || !Number.isFinite(quantity)) {
+    return '—';
+  }
+  const rounded = Math.round(quantity * 10_000) / 10_000;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 4,
+  }).format(normalized);
+}
+
 export function formatDateShort(isoOrTimestamp: string | null | undefined): string {
   if (!isoOrTimestamp) return '—';
   if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrTimestamp)) {
@@ -520,4 +532,45 @@ export function formatAuditTrailSummary(args: {
     ([, s]) => s.status === 'success' || s.status === 'skipped' || s.status === 'failed',
   ).length;
   return `${String(finishedCount)} of ${String(total)} steps completed`;
+}
+
+const VENDOR_MATCH_LABELS: Readonly<Record<VendorMatchResult['outcome'], string>> = {
+  exact_or_alias_match: 'Exact match',
+  probable_match: 'Probable match',
+  blocked: 'Blocked vendor',
+  ambiguous: 'Ambiguous match',
+  lookalike: 'Possible lookalike',
+  unknown: 'Unregistered vendor',
+  missing: 'Missing on invoice',
+};
+
+export function formatVendorMatchOutcome(outcome: VendorMatchResult['outcome']): string {
+  return VENDOR_MATCH_LABELS[outcome];
+}
+
+const PO_MATCH_LABELS: Readonly<Record<PoMatchResult['outcome'], string>> = {
+  found: 'Matched',
+  missing: 'No PO reference',
+  multiple_references: 'Multiple PO references',
+  not_found: 'Not found',
+  closed: 'Closed',
+  expired: 'Expired',
+  belongs_to_other_vendor: 'Wrong vendor',
+};
+
+export function formatPoMatchOutcome(outcome: PoMatchResult['outcome']): string {
+  return PO_MATCH_LABELS[outcome];
+}
+
+export function formatSeverityLabel(severity: DecisionReason['severity']): string {
+  switch (severity) {
+    case 'critical':
+      return 'Critical';
+    case 'high':
+      return 'High';
+    case 'medium':
+      return 'Medium';
+    case 'low':
+      return 'Low';
+  }
 }

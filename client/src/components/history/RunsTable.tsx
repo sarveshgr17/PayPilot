@@ -1,8 +1,7 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { RunRecord, Vendor } from '@paypilot/shared';
 import {
   formatDateShort,
-  formatTimestamp,
   resolveRunVendorDisplay,
 } from '../../lib/format';
 import {
@@ -10,7 +9,7 @@ import {
   type HistorySortField,
   type SortDirection,
 } from '../../lib/history-sort';
-import { DecisionBadge, RunStatusBadge } from '../common/DecisionBadge';
+import { DecisionBadge } from '../common/DecisionBadge';
 import { MoneyText } from '../common/MoneyText';
 
 interface RunsTableProps {
@@ -36,6 +35,7 @@ export function RunsTable({
   onSortChange,
   onPageChange,
 }: RunsTableProps) {
+  const navigate = useNavigate();
   const sorted = sortRunsOnPage(items, sortField, sortDirection, vendorsById);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -65,13 +65,10 @@ export function RunsTable({
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="flex flex-col gap-1 border-b border-slate-200 px-5 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 text-xs text-slate-500">
         <span>
           Showing <strong className="text-slate-800">{String(items.length)}</strong> of{' '}
           <strong className="text-slate-800">{String(total)}</strong> invoices
-        </span>
-        <span className="text-[11px]">
-          Sorting applies to the rows on this page
         </span>
       </div>
 
@@ -80,7 +77,7 @@ export function RunsTable({
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px]">
               <th scope="col" aria-sort={getAriaSort('invoice_number')} className="px-4 py-2.5">
-                {renderSortButton('invoice_number', 'Invoice / file')}
+                {renderSortButton('invoice_number', 'Invoice')}
               </th>
               <th scope="col" aria-sort={getAriaSort('vendor')} className="px-4 py-2.5">
                 {renderSortButton('vendor', 'Vendor')}
@@ -107,7 +104,15 @@ export function RunsTable({
           </thead>
           <tbody className="divide-y divide-slate-200">
             {sorted.map((run) => (
-              <tr key={run.id} className="hover:bg-slate-50">
+              <tr
+                key={run.id}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('a,button')) return;
+                  if (window.getSelection()?.toString()) return;
+                  void navigate(`/runs/${encodeURIComponent(run.id)}`);
+                }}
+                className="cursor-pointer hover:bg-slate-50/90"
+              >
                 <td className="px-4 py-3">
                   <Link
                     to={`/runs/${encodeURIComponent(run.id)}`}
@@ -115,12 +120,11 @@ export function RunsTable({
                   >
                     {run.invoice_number_norm ?? run.file_name}
                   </Link>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <span className="max-w-[180px] truncate">{run.file_name}</span>
-                    <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-600">
-                      {run.origin}
-                    </span>
-                  </div>
+                  {run.invoice_number_norm ? (
+                    <div className="mt-0.5 max-w-[190px] truncate text-[11px] text-slate-400">
+                      {run.file_name}
+                    </div>
+                  ) : null}
                 </td>
                 <td className="px-4 py-3 text-slate-700">
                   {resolveRunVendorDisplay(run, vendorsById)}
@@ -136,13 +140,10 @@ export function RunsTable({
                   {run.risk_score !== null ? String(run.risk_score) : '—'}
                 </td>
                 <td className="px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <DecisionBadge decision={run.decision} status={run.status} />
-                    <RunStatusBadge status={run.status} />
-                  </div>
+                  <DecisionBadge decision={run.decision} status={run.status} />
                 </td>
                 <td className="px-4 py-3 text-right text-slate-500">
-                  {formatTimestamp(run.created_at)}
+                  {formatDateShort(run.created_at)}
                 </td>
               </tr>
             ))}

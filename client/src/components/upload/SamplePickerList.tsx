@@ -24,17 +24,31 @@ export function SamplePickerList({
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="border-b border-slate-200 px-5 py-4">
-        <h2 className="text-sm font-semibold text-slate-900">
-          Sample invoices
-        </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Pick a sample invoice below to test how PayPilot reads and checks different cases.
-        </p>
-      </div>
+    <details className="group rounded-lg border border-slate-200 bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-5 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Try a sample invoice
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Test PayPilot with bundled example scenarios ({String(samples.length)} available)
+          </p>
+        </div>
+        <svg
+          className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            fillRule="evenodd"
+            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </summary>
 
-      <ul className="divide-y divide-slate-200">
+      <ul className="divide-y divide-slate-200 border-t border-slate-200">
         {samples.map((sample) => {
           const isBusy = submittingSampleId === sample.scenario_id;
           const isExpanded = expandedId === sample.scenario_id;
@@ -44,13 +58,12 @@ export function SamplePickerList({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                      #{sample.scenario_id}
-                    </span>
                     <span className="text-sm font-medium text-slate-900">
                       {sample.title}
                     </span>
-                    <DecisionBadge decision={sample.expected_decision} />
+                    <span className="text-xs text-slate-400">
+                      #{sample.scenario_id}
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -61,8 +74,6 @@ export function SamplePickerList({
                     <span className="font-medium tabular-nums text-slate-700">
                       {formatCents(sample.total_cents)}
                     </span>
-                    <span>·</span>
-                    <span>{LAYOUT_LABELS[sample.layout]}</span>
                   </div>
                 </div>
 
@@ -90,19 +101,22 @@ export function SamplePickerList({
               </div>
 
               {isExpanded ? (
-                <div className="mt-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <div className="mt-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 space-y-1.5">
                   <p>{sample.description}</p>
-                  <p className="mt-1 font-mono text-[11px] text-slate-500">
-                    File: {sample.file_name} · Invoice #:{' '}
-                    {sample.invoice_number_printed ?? 'missing'} · Date:{' '}
-                    {sample.invoice_date_printed}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                    <span>Expected outcome:</span>
+                    <DecisionBadge decision={sample.expected_decision} />
+                    <span>·</span>
+                    <span>{LAYOUT_LABELS[sample.layout]}</span>
+                    <span>·</span>
+                    <span className="font-mono">{sample.file_name}</span>
+                  </div>
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
-    </section>
+    </details>
   );
 }

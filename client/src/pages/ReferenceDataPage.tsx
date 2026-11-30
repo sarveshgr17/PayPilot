@@ -1,81 +1,55 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { PurchaseOrderWithBalance, Vendor } from '@paypilot/shared';
-import {
-  ApiClientError,
-  fetchPurchaseOrders,
-  fetchVendors,
-} from '../lib/api';
-import { formatDateShort, formatUnitPriceE4 } from '../lib/format';
-import { MoneyText } from '../components/common/MoneyText';
+import { fetchPurchaseOrders, fetchVendors } from '../lib/api';
+import { formatCents } from '../lib/format';
+import { useAsyncResource } from '../lib/useAsyncResource';
+import { PageHeader } from '../components/common/PageHeader';
 import { ErrorBanner, LoadingPanel } from '../components/common/StatusState';
+import { AddPurchaseOrderModal } from '../components/reference/AddPurchaseOrderModal';
+import { AddVendorModal } from '../components/reference/AddVendorModal';
+import { PurchaseOrdersTableCard } from '../components/reference/PurchaseOrdersTableCard';
+import { VendorsTableCard } from '../components/reference/VendorsTableCard';
 
 interface ReferenceDataPageProps {
   resetNonce: number;
 }
 
+async function loadReferenceData(signal: AbortSignal) {
+  const [vendorsRes, posRes] = await Promise.all([
+    fetchVendors(signal),
+    fetchPurchaseOrders(signal),
+  ]);
+  return { vendors: vendorsRes.items, pos: posRes.items };
+}
+
 export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
-  const [vendors, setVendors] = useState<Vendor[] | null>(null);
-  const [pos, setPos] = useState<PurchaseOrderWithBalance[] | null>(null);
-  const [expandedPoId, setExpandedPoId] = useState<string | null>(null);
-  const [error, setError] = useState<{ code?: string; message: string } | null>(null);
-  const [reloadNonce, setReloadNonce] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    Promise.all([
-      fetchVendors(controller.signal),
-      fetchPurchaseOrders(controller.signal),
-    ])
-      .then(([vendorRes, poRes]) => {
-        if (!active) return;
-        setVendors(vendorRes.items);
-        setPos(poRes.items);
-        setError(null);
-      })
-      .catch((err: unknown) => {
-        if (!active || (err instanceof Error && err.name === 'AbortError')) return;
-        if (err instanceof ApiClientError) {
-          setError({ code: err.code, message: err.message });
-        } else {
-          setError({
-            message: err instanceof Error ? err.message : 'Could not load vendors and purchase orders',
-          });
-        }
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [resetNonce, reloadNonce]);
+  const { data, error, reload } = useAsyncResource(
+    loadReferenceData,
+    'Could not load vendors and purchase orders',
+    resetNonce,
+  );
+  const [addVendorOpen, setAddVendorOpen] = useState(false);
+  const [addPoOpen, setAddPoOpen] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
 
   if (error) {
     return (
       <div className="space-y-6">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Vendors &amp; purchase orders
-        </h1>
+        <PageHeader title="Vendors & purchase orders" />
         <ErrorBanner
           title="Could not load vendors and purchase orders"
           code={error.code}
           message={error.message}
-          onRetry={() => {
-            setError(null);
-            setReloadNonce((n) => n + 1);
-          }}
+          onRetry={reload}
         />
       </div>
     );
   }
 
-  if (vendors === null || pos === null) {
+  if (data === null) {
     return (
       <div className="space-y-6">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Vendors &amp; purchase orders
-        </h1>
+        <PageHeader title="Vendors & purchase orders" />
         <LoadingPanel message="Loading vendors and purchase orders…" />
       </div>
     );
@@ -83,204 +57,77 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Vendors &amp; purchase orders
-        </h1>
-        <p className="mt-1 text-xs text-slate-500">
-          Approved suppliers and remaining purchase order balances.
-        </p>
-      </div>
+      <PageHeader
+        title="Vendors & purchase orders"
+        description="Approved suppliers and remaining purchase order balances"
+      />
 
-      {/* Purchase Orders Table */}
-      <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Purchase orders ({String(pos.length)})
-          </h2>
+      {bannerMsg ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900"
+        >
+          <span>{bannerMsg}</span>
+          <button
+            type="button"
+            onClick={() => setBannerMsg(null)}
+            className="font-medium text-emerald-800 underline hover:text-emerald-950"
+          >
+            Dismiss
+          </button>
         </div>
+      ) : null}
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <th scope="col" className="px-4 py-2.5">PO #</th>
-                <th scope="col" className="px-4 py-2.5">Vendor</th>
-                <th scope="col" className="px-4 py-2.5">Status</th>
-                <th scope="col" className="px-4 py-2.5">Valid dates</th>
-                <th scope="col" className="px-4 py-2.5 text-right">PO total</th>
-                <th scope="col" className="px-4 py-2.5 text-right">Billed</th>
-                <th scope="col" className="px-4 py-2.5 text-right">Remaining</th>
-                <th scope="col" className="px-4 py-2.5 text-right">Lines</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {pos.map((po) => {
-                const isExpanded = expandedPoId === po.id;
-                return (
-                  <tr key={po.id} className="hover:bg-slate-50/80">
-                    <td className="px-4 py-3 font-mono font-semibold text-slate-900">
-                      {po.id}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">
-                      <div>{po.vendor_name}</div>
-                      <div className="font-mono text-[11px] text-slate-400">
-                        {po.vendor_id}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-medium capitalize ${
-                          po.status === 'open'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                            : 'border-slate-300 bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {po.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
-                      {formatDateShort(po.valid_from)} → {formatDateShort(po.valid_until)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium text-slate-900">
-                      <MoneyText cents={po.total_cents} currency={po.currency} />
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-700">
-                      <MoneyText cents={po.billed_cents} currency={po.currency} />
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium">
-                      <MoneyText
-                        cents={po.remaining_balance_cents}
-                        currency={po.currency}
-                        signedEmphasis
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedPoId((prev) => (prev === po.id ? null : po.id))
-                        }
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        {isExpanded
-                          ? 'Hide'
-                          : `${String(po.line_balances.length)} ${po.line_balances.length === 1 ? 'line' : 'lines'}`}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      <PurchaseOrdersTableCard
+        pos={data.pos}
+        headerAction={
+          <button
+            type="button"
+            onClick={() => setAddPoOpen(true)}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          >
+            Add purchase order
+          </button>
+        }
+      />
 
-        {expandedPoId ? (() => {
-          const po = pos.find((p) => p.id === expandedPoId);
-          if (!po) return null;
-          return (
-            <div className="border-t border-slate-200 bg-slate-50 px-5 py-4">
-              <h3 className="mb-2 text-xs font-semibold text-slate-800">
-                Line items for {po.id}
-              </h3>
-              <div className="overflow-x-auto rounded border border-slate-200 bg-white">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500">
-                      <th scope="col" className="px-3 py-2">#</th>
-                      <th scope="col" className="px-3 py-2">Description</th>
-                      <th scope="col" className="px-3 py-2 text-right">Unit price</th>
-                      <th scope="col" className="px-3 py-2 text-right">Ordered qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">Billed qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">Remaining qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">Line amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {po.line_balances.map((line) => (
-                      <tr key={line.line_number}>
-                        <td className="px-3 py-2 font-mono text-slate-500">
-                          {String(line.line_number)}
-                        </td>
-                        <td className="px-3 py-2 text-slate-800">{line.description}</td>
-                        <td className="px-3 py-2 text-right font-mono text-slate-700">
-                          {formatUnitPriceE4(line.unit_price_e4)}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-slate-700">
-                          {String(line.quantity)}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-slate-700">
-                          {String(line.billed_quantity)}
-                        </td>
-                        <td
-                          className={`px-3 py-2 text-right tabular-nums font-medium ${
-                            line.remaining_quantity < 0 ? 'text-rose-700' : 'text-slate-900'
-                          }`}
-                        >
-                          {String(line.remaining_quantity)}
-                        </td>
-                        <td className="px-3 py-2 text-right font-medium text-slate-900">
-                          <MoneyText cents={line.amount_cents} currency={po.currency} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+      <VendorsTableCard
+        vendors={data.vendors}
+        headerAction={
+          <button
+            type="button"
+            onClick={() => setAddVendorOpen(true)}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          >
+            Add vendor
+          </button>
+        }
+      />
+
+      <AddVendorModal
+        open={addVendorOpen}
+        onClose={() => setAddVendorOpen(false)}
+        onCreated={(vendor: Vendor) => {
+          setBannerMsg(
+            `Vendor ${vendor.name} (${vendor.id}) registered as ${vendor.status}.`,
           );
-        })() : null}
-      </section>
+          reload();
+        }}
+      />
 
-      {/* Vendors Table */}
-      <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Registered vendors ({String(vendors.length)})
-          </h2>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <th scope="col" className="px-4 py-2.5">Vendor ID</th>
-                <th scope="col" className="px-4 py-2.5">Legal name</th>
-                <th scope="col" className="px-4 py-2.5">Aliases</th>
-                <th scope="col" className="px-4 py-2.5">Tax ID</th>
-                <th scope="col" className="px-4 py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {vendors.map((vendor) => (
-                <tr key={vendor.id} className="hover:bg-slate-50/80">
-                  <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
-                    {vendor.id}
-                  </td>
-                  <td className="px-4 py-2.5 text-slate-800">{vendor.name}</td>
-                  <td className="px-4 py-2.5 text-slate-500">
-                    {vendor.aliases.length > 0 ? vendor.aliases.join(', ') : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-slate-700">
-                    {vendor.tax_id ?? <span className="italic text-slate-400">None</span>}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span
-                      className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold capitalize ${
-                        vendor.status === 'approved'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                          : 'border-rose-200 bg-rose-50 text-rose-800'
-                      }`}
-                    >
-                      {vendor.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AddPurchaseOrderModal
+        open={addPoOpen}
+        onClose={() => setAddPoOpen(false)}
+        onVendorCreated={() => {
+          reload();
+        }}
+        onCreated={(po: PurchaseOrderWithBalance) => {
+          setBannerMsg(
+            `Purchase order ${po.id} saved for ${po.vendor_name} (${formatCents(po.total_cents, po.currency)}).`,
+          );
+          reload();
+        }}
+      />
     </div>
   );
 }

@@ -27,7 +27,27 @@ const EnvSchema = z.object({
     .string()
     .optional()
     .transform((val) => val === 'true'),
+  ALLOW_UNSAFE_PRODUCTION_DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((val) => val === 'true'),
   ADMIN_RESET_SECRET: z.string().optional(),
+  TRUST_PROXY: z
+    .string()
+    .optional()
+    .transform((val): boolean | number | string => {
+      const trimmed = val?.trim() ?? '';
+      if (trimmed.length === 0 || trimmed.toLowerCase() === 'false') {
+        return false;
+      }
+      if (trimmed.toLowerCase() === 'true') {
+        return true;
+      }
+      if (/^\d+$/.test(trimmed)) {
+        return Number.parseInt(trimmed, 10);
+      }
+      return trimmed;
+    }),
 });
 
 export interface AppEnv {
@@ -39,7 +59,9 @@ export interface AppEnv {
   geminiFallbackModel: string;
   geminiApiKey: string | undefined;
   demoMode: boolean;
+  allowUnsafeProductionDemoMode: boolean;
   adminResetSecret: string | undefined;
+  trustProxy: boolean | number | string;
 }
 
 function resolveFromRepoRoot(target: string): string {
@@ -63,6 +85,8 @@ export function loadEnv(rawEnv: NodeJS.ProcessEnv = process.env): AppEnv {
     geminiFallbackModel: parsed.GEMINI_FALLBACK_MODEL,
     geminiApiKey: parsed.GEMINI_API_KEY,
     demoMode: parsed.DEMO_MODE,
+    allowUnsafeProductionDemoMode: parsed.ALLOW_UNSAFE_PRODUCTION_DEMO_MODE,
     adminResetSecret: parsed.ADMIN_RESET_SECRET,
+    trustProxy: parsed.TRUST_PROXY,
   };
 }

@@ -10,6 +10,7 @@ import {
   getPurchaseOrderBillingLedger,
   getPurchaseOrderById,
   getPurchaseOrderWithBalanceById,
+  insertPurchaseOrderIfAbsent,
   listPurchaseOrders,
   listPurchaseOrdersWithBalances,
 } from '../db/purchase-orders.repo.js';
@@ -989,5 +990,65 @@ describe('Database migrations, repositories, and seed data', () => {
     expect(listRuns(db, { search: '____' }).items).toHaveLength(0);
     expect(listRuns(db, { vendor: '100%' }).items.map((r) => r.id)).toEqual(['run-wildcard-match']);
     expect(listRuns(db, { vendor: '____' }).items).toHaveLength(0);
+  });
+
+  it('aggregates fractional PO billed and remaining quantities without IEEE-754 drift', () => {
+    const { db } = createIsolatedDb();
+    runMigrations(db);
+    seedReferenceData(db);
+
+    insertPurchaseOrderIfAbsent(db, {
+      id: 'PO-2026-FRAC',
+      vendor_id: 'VND-001',
+      currency: 'USD',
+      line_items: [
+        {
+          line_number: 1,
+          description: 'Precision foil',
+          quantity: 0.3,
+          unit_price_e4: 1_000_000,
+          amount_cents: 3000,
+        },
+      ],
+      subtotal_cents: 3000,
+      tax_cents: 0,
+      total_cents: 3000,
+      valid_from: '2026-01-01',
+      valid_until: '2026-12-31',
+      status: 'open',
+      created_at: '2026-11-29T10:00:00.000Z',
+    });
+
+    for (const runId of ['run-frac-1', 'run-frac-2', 'run-frac-3']) {
+      createRun(db, {
+        id: runId,
+        origin: 'upload',
+        file_name: `${runId}.pdf`,
+        file_path: `uploads/${runId}.pdf`,
+        settings_snapshot: DEFAULT_SETTINGS,
+        created_at: '2026-11-29T11:00:00.000Z',
+      });
+      updateRun(db, runId, {
+        status: 'completed',
+        decision: 'Approve',
+        po_id: 'PO-2026-FRAC',
+        invoice_number_norm: runId.toUpperCase(),
+        invoice_total_cents: 1000,
+        billed_lines: [{ po_line_number: 1, quantity: 0.1, amount_cents: 1000 }],
+        completed_at: '2026-11-29T11:01:00.000Z',
+      });
+    }
+
+    const single = getPurchaseOrderWithBalanceById(db, 'PO-2026-FRAC');
+    expect(single?.billed_cents).toBe(3000);
+    expect(single?.remaining_balance_cents).toBe(0);
+    expect(single?.line_balances[0]?.billed_quantity).toBe(0.3);
+    expect(single?.line_balances[0]?.remaining_quantity).toBe(0);
+
+    const listed = listPurchaseOrdersWithBalances(db).find((p) => p.id === 'PO-2026-FRAC');
+    expect(listed?.billed_cents).toBe(3000);
+    expect(listed?.remaining_balance_cents).toBe(0);
+    expect(listed?.line_balances[0]?.billed_quantity).toBe(0.3);
+    expect(listed?.line_balances[0]?.remaining_quantity).toBe(0);
   });
 });

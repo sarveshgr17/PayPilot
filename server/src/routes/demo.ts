@@ -16,7 +16,8 @@ import { sendApiError } from './api-error.js';
 
 export interface DemoRouterOptions {
   db: SqliteDb;
-  env: Pick<AppEnv, 'demoMode' | 'adminResetSecret' | 'uploadDir'>;
+  env: Pick<AppEnv, 'demoMode' | 'adminResetSecret' | 'uploadDir'> &
+    Partial<Pick<AppEnv, 'nodeEnv' | 'allowUnsafeProductionDemoMode'>>;
   queue: PipelineQueue;
   seedRunsPath?: string;
   demoResetRateLimit?: RateLimitRuleOptions;
@@ -58,14 +59,21 @@ export function createDemoRouter(options: DemoRouterOptions): Router {
   });
 
   router.post('/demo/reset', demoResetRateLimiter, (req, res) => {
-    if (!env.demoMode) {
+    // Fail closed in production even if DEMO_MODE=true unless explicitly opted in.
+    const unauthenticatedResetAllowed =
+      env.demoMode &&
+      (env.nodeEnv !== 'production' || Boolean(env.allowUnsafeProductionDemoMode));
+
+    if (!unauthenticatedResetAllowed) {
       const configuredSecret = env.adminResetSecret?.trim() ?? '';
       if (configuredSecret.length === 0) {
         sendApiError(
           res,
           403,
           'RESET_FORBIDDEN',
-          'Demo reset is disabled when DEMO_MODE is false and ADMIN_RESET_SECRET is unset',
+          env.nodeEnv === 'production' && env.demoMode
+            ? 'Unauthenticated demo reset is disabled in production; configure ADMIN_RESET_SECRET'
+            : 'Demo reset is disabled when DEMO_MODE is false and ADMIN_RESET_SECRET is unset',
         );
         return;
       }

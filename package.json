@@ -19,6 +19,8 @@
     "lint": "eslint shared/src server/src server/scripts client/src scripts/dev.mjs",
     "test": "vitest run",
     "generate-invoices": "npm run generate-invoices -w server",
+    "generate-v11-pack": "npm run generate-v11-pack -w server",
+    "check-po-extraction": "npm run check-po-extraction -w server",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "devDependencies": {

@@ -7,6 +7,7 @@ import {
   submitSampleRun,
 } from '../lib/api';
 import { ErrorBanner, LoadingPanel } from '../components/common/StatusState';
+import { PageHeader } from '../components/common/PageHeader';
 import { PdfDropzone } from '../components/upload/PdfDropzone';
 import { SamplePickerList } from '../components/upload/SamplePickerList';
 
@@ -81,15 +82,10 @@ export function UploadPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Process an invoice
-        </h1>
-        <p className="mt-1 text-xs text-slate-500">
-          Upload an invoice PDF or choose a sample below. Gemini reads the invoice, and PayPilot
-          checks it against your vendors and purchase orders.
-        </p>
-      </div>
+      <PageHeader
+        title="Process invoice"
+        description="Upload a vendor invoice PDF to check vendor details, purchase order balances, and line items."
+      />
 
       <PdfDropzone onUploadedRun={handleRunCreated} />
 

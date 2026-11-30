@@ -119,3 +119,42 @@ export function RuleStatusBadge({ status, skipped = false }: RuleStatusBadgeProp
     </span>
   );
 }
+
+type ReferenceStatus = 'approved' | 'blocked' | 'open' | 'closed';
+
+const REFERENCE_STATUS_STYLES: Readonly<
+  Record<ReferenceStatus, { label: string; pill: string; dot: string }>
+> = {
+  approved: {
+    label: 'Approved',
+    pill: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    dot: 'bg-emerald-600',
+  },
+  open: {
+    label: 'Open',
+    pill: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    dot: 'bg-emerald-600',
+  },
+  blocked: {
+    label: 'Blocked',
+    pill: 'border-rose-200 bg-rose-50 text-rose-800',
+    dot: 'bg-rose-600',
+  },
+  closed: {
+    label: 'Closed',
+    pill: 'border-slate-200 bg-slate-100 text-slate-700',
+    dot: 'bg-slate-400',
+  },
+};
+
+export function ReferenceStatusBadge({ status }: { status: ReferenceStatus }) {
+  const cfg = REFERENCE_STATUS_STYLES[status];
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${cfg.pill}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} aria-hidden="true" />
+      {cfg.label}
+    </span>
+  );
+}

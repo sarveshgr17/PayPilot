@@ -14,6 +14,7 @@ import {
 import type { StageLogRecord, StageName } from '@paypilot/shared';
 
 interface StageTimelineProps {
+  runId?: string;
   stages: Record<StageName, UiStageState>;
   stageLogs?: ReadonlyArray<StageLogRecord>;
   connectionState: StreamConnectionState;
@@ -56,12 +57,14 @@ const STAGE_STYLE: Readonly<
 };
 
 export function StageTimeline({
+  runId,
   stages,
   stageLogs = [],
   connectionState,
   onReconnect,
 }: StageTimelineProps) {
   const [selectedStage, setSelectedStage] = useState<StageName | null>(null);
+  const [showRawLogs, setShowRawLogs] = useState(false);
   const selectedLog =
     selectedStage !== null
       ? (stageLogs.find((log) => log.stage === selectedStage) ?? null)
@@ -72,8 +75,13 @@ export function StageTimeline({
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            Detailed step log
+            Processing activity
           </h2>
+          {runId ? (
+            <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+              Reference ID: {runId}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2 text-xs">
@@ -145,15 +153,15 @@ export function StageTimeline({
               </div>
 
               <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-                <span className="font-mono">{stageName}</span>
-                <span className="tabular-nums">{formatDurationMs(stage.duration_ms)}</span>
+                <span>{STAGE_DESCRIPTIONS[stageName]}</span>
               </div>
 
-              {stage.started_at ? (
-                <p className="mt-1 text-[10px] text-slate-400">
-                  Started {formatTimestamp(stage.started_at)}
-                </p>
-              ) : null}
+              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Duration</span>
+                <span className="tabular-nums font-medium text-slate-700">
+                  {formatDurationMs(stage.duration_ms)}
+                </span>
+              </div>
 
               {stage.error ? (
                 <p className="mt-1.5 line-clamp-2 text-[11px] text-rose-700" title={stage.error}>
@@ -168,9 +176,9 @@ export function StageTimeline({
                     setSelectedStage((prev) => (prev === stageName ? null : stageName))
                   }
                   aria-expanded={selectedStage === stageName}
-                  className="mt-2 w-full rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                  className="mt-2.5 w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
                 >
-                  {selectedStage === stageName ? 'Hide details' : 'View details'}
+                  {selectedStage === stageName ? 'Hide details' : 'Step details'}
                 </button>
               ) : null}
             </li>
@@ -183,12 +191,14 @@ export function StageTimeline({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
             <div className="text-xs">
               <span className="font-semibold text-slate-900">
-                Step details: {STAGE_LABELS[selectedStage]}
+                {STAGE_LABELS[selectedStage]}
               </span>{' '}
-              <span className="font-mono text-[11px] text-slate-500">
-                ({selectedLog.stage} · {selectedLog.status} · started{' '}
-                {formatTimestamp(selectedLog.started_at)}
-                {selectedLog.ended_at ? ` · ended ${formatTimestamp(selectedLog.ended_at)}` : ''})
+              <span className="text-[11px] text-slate-500">
+                · Started {formatTimestamp(selectedLog.started_at)}
+                {selectedLog.ended_at ? ` · Finished ${formatTimestamp(selectedLog.ended_at)}` : ''}
+                {selectedLog.duration_ms !== null
+                  ? ` · ${formatDurationMs(selectedLog.duration_ms)}`
+                  : ''}
               </span>
             </div>
             <button
@@ -206,23 +216,36 @@ export function StageTimeline({
             </div>
           ) : null}
 
-          <div className="mt-3 grid gap-3 lg:grid-cols-2">
-            <div>
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Input
-              </p>
-              <pre className="max-h-60 overflow-auto rounded border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
-                {selectedLog.input ? JSON.stringify(selectedLog.input, null, 2) : 'null'}
-              </pre>
-            </div>
-            <div>
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Output
-              </p>
-              <pre className="max-h-60 overflow-auto rounded border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
-                {selectedLog.output ? JSON.stringify(selectedLog.output, null, 2) : 'null'}
-              </pre>
-            </div>
+          <div className="mt-3">
+            <button
+              type="button"
+              aria-expanded={showRawLogs}
+              onClick={() => setShowRawLogs((prev) => !prev)}
+              className="text-xs font-medium text-indigo-700 hover:text-indigo-900"
+            >
+              {showRawLogs ? 'Hide technical payload' : 'View technical payload'}
+            </button>
+
+            {showRawLogs ? (
+              <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                <div>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Input
+                  </p>
+                  <pre className="max-h-60 overflow-auto rounded border border-slate-200 bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
+                    {selectedLog.input ? JSON.stringify(selectedLog.input, null, 2) : 'null'}
+                  </pre>
+                </div>
+                <div>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Output
+                  </p>
+                  <pre className="max-h-60 overflow-auto rounded border border-slate-200 bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
+                    {selectedLog.output ? JSON.stringify(selectedLog.output, null, 2) : 'null'}
+                  </pre>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

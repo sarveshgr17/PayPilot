@@ -5,7 +5,14 @@ import type {
   RuleResult,
   VendorMatchResult,
 } from '@paypilot/shared';
-import { formatDateShort, formatUnitPriceE4 } from '../../lib/format';
+import {
+  formatConfidence,
+  formatDateShort,
+  formatPoMatchOutcome,
+  formatUnitPriceE4,
+  formatVendorMatchOutcome,
+} from '../../lib/format';
+import { ReferenceStatusBadge } from '../common/DecisionBadge';
 import { MoneyText } from '../common/MoneyText';
 
 interface VendorAndPoMatchCardProps {
@@ -76,8 +83,8 @@ export function VendorAndPoMatchCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-900">Vendor check</h2>
           {vendorMatch ? (
-            <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-800">
-              {vendorMatch.outcome}
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+              {formatVendorMatchOutcome(vendorMatch.outcome)}
             </span>
           ) : null}
         </div>
@@ -89,7 +96,7 @@ export function VendorAndPoMatchCard({
         ) : (
           <div className="mt-3 space-y-3 text-xs">
             {vendorMatch.matched_vendor ? (
-              <div className="grid gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+              <div className="grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
                 <div>
                   <span className="text-slate-500">Matched vendor</span>
                   <p className="mt-0.5 font-semibold text-slate-900">
@@ -97,16 +104,21 @@ export function VendorAndPoMatchCard({
                   </p>
                 </div>
                 <div>
-                  <span className="text-slate-500">Vendor ID / status</span>
-                  <p className="mt-0.5 font-mono text-slate-800">
-                    {vendorMatch.matched_vendor.id} ({vendorMatch.matched_vendor.status})
-                  </p>
+                  <span className="text-slate-500">Status</span>
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <ReferenceStatusBadge status={vendorMatch.matched_vendor.status} />
+                    <span className="font-mono text-[11px] text-slate-400">
+                      {vendorMatch.matched_vendor.id}
+                    </span>
+                  </div>
                 </div>
                 <div>
-                  <span className="text-slate-500">Tax ID on file / name similarity</span>
+                  <span className="text-slate-500">Tax ID on file</span>
                   <p className="mt-0.5 font-mono text-slate-800">
-                    {vendorMatch.matched_vendor.tax_id ?? 'None'} ·{' '}
-                    {vendorMatch.score !== null ? vendorMatch.score.toFixed(3) : '—'}
+                    {vendorMatch.matched_vendor.tax_id ?? 'None'}
+                    {vendorMatch.score !== null
+                      ? ` · ${formatConfidence(vendorMatch.score)} name match`
+                      : ''}
                   </p>
                 </div>
               </div>
@@ -123,33 +135,30 @@ export function VendorAndPoMatchCard({
             {vendorMatch.candidates.length > 0 ? (
               <div>
                 <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Closest vendor names
+                  Closest registered vendors
                 </p>
                 <div className="overflow-x-auto rounded border border-slate-200">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500">
                         <th className="px-3 py-1.5">Vendor</th>
-                        <th className="px-3 py-1.5">Match type</th>
+                        <th className="px-3 py-1.5">Matched via</th>
                         <th className="px-3 py-1.5">Status</th>
-                        <th className="px-3 py-1.5 text-right">Match score</th>
+                        <th className="px-3 py-1.5 text-right">Similarity</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {vendorMatch.candidates.map((cand) => (
                         <tr key={cand.vendor_id}>
-                          <td className="px-3 py-1.5 text-slate-900">
-                            {cand.vendor_name}{' '}
-                            <span className="font-mono text-slate-400">({cand.vendor_id})</span>
-                          </td>
-                          <td className="px-3 py-1.5 font-mono text-slate-600">
+                          <td className="px-3 py-1.5 text-slate-900">{cand.vendor_name}</td>
+                          <td className="px-3 py-1.5 capitalize text-slate-600">
                             {cand.matched_via}
                           </td>
-                          <td className="px-3 py-1.5 capitalize text-slate-700">
-                            {cand.status}
+                          <td className="px-3 py-1.5">
+                            <ReferenceStatusBadge status={cand.status} />
                           </td>
-                          <td className="px-3 py-1.5 text-right font-mono font-semibold text-slate-900">
-                            {cand.score.toFixed(3)}
+                          <td className="px-3 py-1.5 text-right font-mono font-medium text-slate-900">
+                            {formatConfidence(cand.score)}
                           </td>
                         </tr>
                       ))}
@@ -169,8 +178,8 @@ export function VendorAndPoMatchCard({
             PO match and balance
           </h2>
           {poMatch ? (
-            <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-800">
-              {poMatch.outcome}
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+              {formatPoMatchOutcome(poMatch.outcome)}
             </span>
           ) : null}
         </div>
@@ -234,12 +243,12 @@ export function VendorAndPoMatchCard({
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-4">
                   <div className="rounded border border-slate-200 p-3">
-                    <span className="text-[11px] text-slate-500">PO total (2% cap)</span>
+                    <span className="text-[11px] text-slate-500">PO total</span>
                     <p className="mt-1 text-sm font-semibold text-slate-900">
                       <MoneyText cents={cumEv.po_total_cents} currency={poMatch.po.currency} />
                     </p>
                     <p className="mt-0.5 text-[10px] text-slate-500">
-                      Cap: <MoneyText cents={cumEv.po_cap_cents} currency={poMatch.po.currency} />
+                      Max allowed: <MoneyText cents={cumEv.po_cap_cents} currency={poMatch.po.currency} />
                     </p>
                   </div>
 
@@ -403,12 +412,10 @@ export function VendorAndPoMatchCard({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-medium text-slate-800">{lm.description}</span>
-                          <span className="font-mono">
+                          <span className="text-slate-600">
                             {lm.matched_po_line
-                              ? `PO Line #${String(lm.matched_po_line)} (${lm.method ?? 'match'}${
-                                  typeof lm.score === 'number' ? ` ${lm.score.toFixed(2)}` : ''
-                                })`
-                              : `Unmatched: ${lm.error ?? 'error'}`}
+                              ? `Matched to PO line #${String(lm.matched_po_line)}`
+                              : `Unmatched: ${lm.error ?? 'Not found on PO'}`}
                           </span>
                         </div>
                         {lm.matched_po_line || lm.quantity_note ? (
@@ -416,12 +423,12 @@ export function VendorAndPoMatchCard({
                             {typeof lm.po_unit_price_e4 === 'number' &&
                             typeof lm.unit_price_cap_e4 === 'number' ? (
                               <span
-                                className={`font-mono ${
+                                className={
                                   priceExceedsCap ? 'font-semibold text-rose-700' : ''
-                                }`}
+                                }
                               >
                                 Invoice unit: {formatUnitPriceE4(lm.unit_price_e4)} · PO unit:{' '}
-                                {formatUnitPriceE4(lm.po_unit_price_e4)} · Max cap:{' '}
+                                {formatUnitPriceE4(lm.po_unit_price_e4)} · Allowed max:{' '}
                                 {formatUnitPriceE4(lm.unit_price_cap_e4)}
                               </span>
                             ) : null}

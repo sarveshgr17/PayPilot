@@ -31,8 +31,10 @@ PayPilot helps an Accounts Payable operator review supplier invoices against kno
 - **Four business outcomes:** `Approve`, `Flag for review`, `Reject`, or `Request info`.
 - **Live progress:** Streams run updates through Server-Sent Events (SSE), with replay support for reconnecting clients.
 - **Audit trail:** Persists stage inputs, outputs, errors, timestamps, and durations.
-- **React workbench:** Includes dashboard metrics, invoice upload, sample scenarios, run history, run details, and vendor and PO views.
-- **Demo reset:** Provides a controlled endpoint for clearing demo runs and uploaded files while retaining reference data and the extraction cache.
+- **Vendor onboarding:** Registers new suppliers manually from `/vendors` or `/reference`, normalises names/aliases/tax IDs, blocks exact conflicts (`409 VENDOR_CONFLICT`), warns on fuzzy lookalikes (`409 SIMILAR_VENDOR` with explicit confirmation), and assigns sequential `VND-###` IDs.
+- **Purchase order onboarding:** Accepts PO PDF uploads into memory (`POST /api/purchase-orders/extract`), extracts printed fields into an editable review modal with Gemini (`POST /api/purchase-orders` saves only after user review), requires explicit vendor selection and tax confirmation, calculates authoritative integer-cent amounts with BigInt `HALF_UP` rounding, blocks printed-value discrepancies, and makes saved POs immediately available to invoice matching.
+- **React workbench:** Includes dashboard metrics, invoice upload, sample scenarios, run history, run details, separated Vendors (`/vendors`) and Purchase Orders (`/purchase-orders`) pages, plus combined `/reference`.
+- **Demo reset:** Clears runs, stage logs, user-created purchase orders, user-created vendors (in FK-safe order), and uploaded files, and restores default settings while preserving the 13 seeded vendors, 13 seeded POs, bundled test PDFs, and `extraction_cache`. Ordinary server restarts preserve user-created vendors, POs, and runs.
 
 ## Product scope
 
@@ -158,11 +160,13 @@ The server validates environment variables through `EnvSchema` in `server/src/co
 | `PORT`                  | No                                   | `3001`                               | HTTP listen port (`1–65535`).                                                                                         |
 | `DATABASE_PATH`         | No                                   | `./server/data/app.db`               | SQLite path resolved from the repository root; `:memory:` is supported.                                               |
 | `UPLOAD_DIR`            | No                                   | `./server/data/uploads`              | Directory used for multipart PDF uploads.                                                                             |
-| `GEMINI_API_KEY`        | For uncached live extraction         | —                                    | Google Gemini API key. A cache hit may avoid a live API call.                                                         |
+| `GEMINI_API_KEY`        | For uncached live extraction         | —                                    | Google Gemini API key for live invoice and PO PDF extraction (cache hits may avoid a live call). Never commit `.env` or real keys. |
 | `GEMINI_MODEL`          | No                                   | `gemini-3.8-flash`                   | Primary Gemini model for extraction and explanation.                                                                  |
 | `GEMINI_FALLBACK_MODEL` | No                                   | `gemini-3.8-flash`                   | Fallback model for retryable primary-model failures. If identical to the primary model, a delayed retry is performed. |
-| `DEMO_MODE`             | No                                   | `false` (`.env.example` sets `true`) | When `true`, allows `POST /api/demo/reset` without Bearer authentication.                                             |
-| `ADMIN_RESET_SECRET`    | When reset authentication is enabled | —                                    | Bearer secret used by `POST /api/demo/reset` when demo mode is disabled.                                              |
+| `DEMO_MODE`             | No                                   | `false` (`.env.example` sets `true`) | When `true` in non-production, allows `POST /api/demo/reset` without Bearer auth. Ignored in `production` unless `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE=true`. |
+| `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE` | No                       | `false`                              | Must be `true` to permit unauthenticated `DEMO_MODE=true` resets when `NODE_ENV=production`. |
+| `ADMIN_RESET_SECRET`    | When reset authentication is enabled | —                                    | Bearer secret used by `POST /api/demo/reset` when unauthenticated reset is disabled.   |
+| `TRUST_PROXY`           | When behind a reverse proxy          | `false`                              | Express `trust proxy` setting (`false`, `true`, hop count e.g. `1`, or subnet) for rate-limiting real client IPs behind a proxy. |
 
 **Node.js version:** `NODE_VERSION` is not an application environment variable. Node 24 is configured through `.nvmrc`, the `engines` field in `package.json`, and `NODE_VERSION: "24"` in `render.yaml`.
 
@@ -182,7 +186,9 @@ Run commands from the repository root.
 | `npm run test`              | Runs the full Vitest suite across workspaces and generator tests.                                                   |
 | `npm run typecheck`         | Builds the shared package and performs strict TypeScript checks.                                                    |
 | `npm run lint`              | Runs ESLint against configured source and development-script paths.                                                 |
-| `npm run generate-invoices` | Regenerates the deterministic bundled PDF pack; avoid running casually if committed fixtures must remain unchanged. |
+| `npm run generate-invoices`   | Regenerates the deterministic V1 PDF pack; avoid running casually if committed fixtures must remain unchanged.   |
+| `npm run generate-v11-pack`   | Generates the isolated V1.1 synthetic PO/invoice test pack in `server/test-invoices/v1_1/`.                      |
+| `npm run check-po-extraction` | Runs live Gemini PO extraction verification against `v1_1_ground_truth.json` (requires `GEMINI_API_KEY`).       |
 
 ### Local production build
 
@@ -208,12 +214,15 @@ API errors use the shared shape `{ "error": { "code", "message", "details?" } }`
 | `GET`  | `/api/runs/:id/file`       | Serves the associated verified PDF from an allowed file location.          |
 | `GET`  | `/api/stats`               | Returns run totals and completed-run decision counts.                      |
 | `GET`  | `/api/vendors`             | Lists registered vendors.                                                  |
+| `POST` | `/api/vendors`             | Validates, checks conflicts/lookalikes, and creates a vendor.              |
 | `GET`  | `/api/purchase-orders`     | Lists POs with billed amounts and remaining balances.                      |
 | `GET`  | `/api/purchase-orders/:id` | Returns one PO and its balance details.                                    |
+| `POST` | `/api/purchase-orders/extract` | Extracts printed fields from a PO PDF in memory for review.            |
+| `POST` | `/api/purchase-orders`     | Validates reviewed PO data, checks discrepancies, and saves the PO.        |
 | `GET`  | `/api/samples`             | Lists bundled invoice scenarios.                                           |
-| `POST` | `/api/demo/reset`          | Resets run history and uploaded files and restores default settings.       |
+| `POST` | `/api/demo/reset`          | Resets runs, user-created POs/vendors, uploads, and default settings.      |
 
-Invoice submission and demo reset are rate-limited per socket IP. Oversized uploads return `413`; invalid PDF extension or MIME type returns `400`. See [docs/api.md](./docs/api.md) for filtering parameters, response details, upload errors, rate limits, and reset authentication.
+Invoice submission, vendor/PO onboarding, and demo reset are rate-limited per socket IP. Oversized uploads return `413`; invalid PDF extension or MIME type returns `400`. See [docs/api.md](./docs/api.md) for filtering parameters, response details, upload errors, rate limits, and reset authentication.
 
 ## Data model
 
@@ -240,6 +249,8 @@ The repository contains 10 bundled invoice PDFs and metadata in:
 
 The scenarios cover clean invoices, tolerance warnings, PO overbilling, split-PO billing, exact duplicates, scanned invoices, missing PO references, and vendor lookalikes. Follow [DEMO.md](./DEMO.md) for the recommended presenter sequence and expected outcomes.
 
+The repository also contains an isolated V1.1 onboarding test pack in `server/test-invoices/v1_1/` (`po-clean.pdf`, `po-incomplete.pdf`, `invoice-for-new-po.pdf`, and `v1_1_ground_truth.json`).
+
 ## Testing and quality checks
 
 Run the complete verification sequence before submitting changes:
@@ -248,7 +259,13 @@ Run the complete verification sequence before submitting changes:
 npm run check
 ```
 
-This runs TypeScript type checks, ESLint, the full Vitest suite, and production builds for the shared, server, and client packages. The repository cleanup baseline was **10 test files and 74 tests**; use the current command output as the source of truth if the suite changes.
+This runs TypeScript type checks, ESLint, the full Vitest suite, and production builds for the shared, server, and client packages.
+
+To verify live Gemini PO extraction against the synthetic V1.1 PO PDFs (using `GEMINI_API_KEY` from `.env`):
+
+```bash
+npm run check-po-extraction
+```
 
 To run only the tests:
 
@@ -272,7 +289,7 @@ Deployment configuration alone does not guarantee durable storage, backups, moni
 
 ## Security and operational considerations
 
-The application includes PDF extension and MIME validation, structural checks, configured upload limits, restricted file serving, API rate limits, optional reset authentication, and deterministic server-side decision logic. Gemini explanations use structured processing results rather than raw invoice PDF bytes or application secrets.
+The application includes PDF extension, MIME, and structural checks, bounded multipart upload limits, restricted file serving, proxy-aware bounded API rate limits, cross-origin/CSRF request blocking on mutating `/api` routes, production fail-closed reset authentication, API secret redaction, and deterministic server-side decision logic. Gemini explanations use structured processing results rather than raw invoice PDF bytes or application secrets.
 
 Before processing real financial documents in a hosted environment:
 

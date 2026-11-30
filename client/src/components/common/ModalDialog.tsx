@@ -4,12 +4,27 @@ interface ModalDialogProps {
   open: boolean;
   title: string;
   onClose: () => void;
+  size?: 'md' | 'lg' | 'xl';
+  preventClose?: boolean;
   children: ReactNode;
 }
 
-export function ModalDialog({ open, title, onClose, children }: ModalDialogProps) {
+const SIZE_CLASSES: Readonly<Record<NonNullable<ModalDialogProps['size']>, string>> = {
+  md: 'max-w-md',
+  lg: 'max-w-2xl',
+  xl: 'max-w-4xl',
+};
+
+export function ModalDialog({
+  open,
+  title,
+  onClose,
+  size = 'md',
+  preventClose = false,
+  children,
+}: ModalDialogProps) {
   useEffect(() => {
-    if (!open) return;
+    if (!open || preventClose) return;
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -20,7 +35,7 @@ export function ModalDialog({ open, title, onClose, children }: ModalDialogProps
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, preventClose, onClose]);
 
   if (!open) return null;
 
@@ -31,20 +46,23 @@ export function ModalDialog({ open, title, onClose, children }: ModalDialogProps
       aria-modal="true"
       aria-labelledby="paypilot-modal-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (!preventClose && e.target === e.currentTarget) {
           onClose();
         }
       }}
     >
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+      <div
+        className={`flex max-h-[90vh] w-full flex-col rounded-lg border border-slate-200 bg-white shadow-lg ${SIZE_CLASSES[size]}`}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <h2 id="paypilot-modal-title" className="text-sm font-semibold text-slate-900">
             {title}
           </h2>
           <button
             type="button"
+            disabled={preventClose}
             onClick={onClose}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
             aria-label="Close dialog"
           >
             <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -56,7 +74,7 @@ export function ModalDialog({ open, title, onClose, children }: ModalDialogProps
             </svg>
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="overflow-y-auto px-5 py-4">{children}</div>
       </div>
     </div>
   );

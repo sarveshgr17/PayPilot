@@ -10,7 +10,7 @@ import {
 import { useRunStream } from '../lib/useRunStream';
 import { DecisionBadge } from '../components/common/DecisionBadge';
 import { MoneyText } from '../components/common/MoneyText';
-import { ErrorBanner, LoadingPanel } from '../components/common/StatusState';
+import { EmptyState, ErrorBanner, LoadingPanel } from '../components/common/StatusState';
 import { DecisionSummaryCard } from '../components/run-detail/DecisionSummaryCard';
 import { InvoiceFieldsCard } from '../components/run-detail/InvoiceFieldsCard';
 import { PdfPreviewPane } from '../components/run-detail/PdfPreviewPane';
@@ -33,12 +33,8 @@ interface AuditorDropdownProps {
 
 function AuditorDropdown({ id, title, summary, detailsRef, children }: AuditorDropdownProps) {
   return (
-    <details
-      id={id}
-      ref={detailsRef}
-      className="group rounded-lg border border-slate-200 bg-white open:shadow-xs"
-    >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-5 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
+    <details id={id} ref={detailsRef} className="group">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-600 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
           <span className="text-sm font-semibold text-slate-900">{title}</span>
           <span className="mt-0.5 block text-xs text-slate-500 sm:mt-0 sm:text-right">
@@ -73,6 +69,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
     streamState,
     connectionState,
     loading,
+    clearedByReset,
     error,
     retryLoad,
     reconnectStream,
@@ -100,6 +97,42 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           </Link>
         </div>
         <LoadingPanel message="Loading run…" />
+      </div>
+    );
+  }
+
+  if (clearedByReset) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
+          <Link
+            to="/runs"
+            className="rounded text-xs font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          >
+            ← Back to history
+          </Link>
+        </div>
+        <EmptyState
+          title="Run cleared by demo reset"
+          description="This invoice run was removed when the workspace was restored to seeded demo data."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Link
+                to="/runs"
+                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+              >
+                Browse demo history
+              </Link>
+              <Link
+                to="/upload"
+                className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+              >
+                Process invoice
+              </Link>
+            </div>
+          }
+        />
       </div>
     );
   }
@@ -169,9 +202,8 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
             </span>
           </div>
 
-          <p className="mt-1 font-mono text-[11px] text-slate-500">
-            {run.file_name} · ID: {run.id} · Submitted {formatTimestamp(run.created_at)}
-            {run.completed_at ? ` · Finished ${formatTimestamp(run.completed_at)}` : ''}
+          <p className="mt-1 text-[11px] text-slate-500">
+            {run.file_name} · Submitted {formatTimestamp(run.created_at)}
           </p>
         </div>
 
@@ -218,7 +250,10 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
       </div>
 
       {/* Auditor Detail Dropdowns (Collapsed by Default) */}
-      <section className="space-y-3" aria-label="Detailed checks and audit evidence">
+      <section
+        className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white"
+        aria-label="Detailed checks and audit evidence"
+      >
         <AuditorDropdown
           id="checks-performed-details"
           detailsRef={checksDetailsRef}
@@ -274,6 +309,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           })}
         >
           <StageTimeline
+            runId={run.id}
             stages={streamState.stages}
             stageLogs={stageLogs}
             connectionState={connectionState}

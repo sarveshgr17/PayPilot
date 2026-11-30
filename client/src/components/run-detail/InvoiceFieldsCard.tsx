@@ -64,16 +64,12 @@ function FieldConfidenceTag({
   }
   if (confidence < threshold) {
     return (
-      <span className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-800">
-        {formatConfidence(confidence)} (low conf.)
+      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+        Low confidence ({formatConfidence(confidence)})
       </span>
     );
   }
-  return (
-    <span className="font-mono text-[10px] text-slate-400">
-      {formatConfidence(confidence)}
-    </span>
-  );
+  return null;
 }
 
 export function InvoiceFieldsCard({
@@ -203,8 +199,7 @@ export function InvoiceFieldsCard({
           Invoice details
         </h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          Compares what Gemini read from the PDF with the cleaned values checked by deterministic
-          rules
+          Printed invoice values alongside standardized values used during verification.
         </p>
       </div>
 
@@ -337,14 +332,7 @@ export function InvoiceFieldsCard({
                   const normLine = normalised?.line_items[index];
                   return (
                     <tr key={`${line.description}-${String(index)}`}>
-                      <td className="px-3 py-2 text-slate-900">
-                        <div>{line.description}</div>
-                        {normLine ? (
-                          <div className="font-mono text-[10px] text-slate-400">
-                            cleaned: {normLine.description_norm}
-                          </div>
-                        ) : null}
-                      </td>
+                      <td className="px-3 py-2 text-slate-900">{line.description}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-slate-700">
                         {line.quantity !== null ? String(line.quantity) : '—'}
                       </td>

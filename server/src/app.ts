@@ -6,6 +6,8 @@ import type { SqliteDb } from './db/connection.js';
 import type { RateLimitRuleOptions } from './middleware/rate-limit.js';
 import type { PipelineEventBus } from './pipeline/event-bus.js';
 import type { PipelineQueue } from './pipeline/queue.js';
+import type { GeminiRetryDelayOptions, GeminiTextClient } from './services/gemini-client.js';
+import type { BoundedPoExtractionCache } from './services/po-extraction.js';
 import { sendApiError } from './routes/api-error.js';
 import { createDemoRouter } from './routes/demo.js';
 import { createHealthRouter } from './routes/health.js';
@@ -25,9 +27,16 @@ export interface CreateAppOptions {
   clientDistDir?: string;
   smokeSseOptions?: SmokeSseOptions;
   sseHeartbeatIntervalMs?: number;
+  poExtractionGeminiClient?: GeminiTextClient;
+  poExtractionCache?: BoundedPoExtractionCache;
+  poExtractionTimeoutMs?: number;
+  poExtractionRetry?: GeminiRetryDelayOptions;
   rateLimits?: {
     createRun?: RateLimitRuleOptions;
     demoReset?: RateLimitRuleOptions;
+    createVendor?: RateLimitRuleOptions;
+    extractPurchaseOrder?: RateLimitRuleOptions;
+    createPurchaseOrder?: RateLimitRuleOptions;
   };
 }
 
@@ -44,16 +53,79 @@ export function createApp(
 
   const app = express();
   app.disable('x-powered-by');
+  const trustProxy = (env as Partial<AppEnv>).trustProxy ?? false;
+  app.set('trust proxy', trustProxy);
 
-  app.use((_req, res, next) => {
+  const devAllowedOrigins = new Set([
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://[::1]:5173',
+  ]);
+
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; object-src 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; object-src 'self'; base-uri 'self'; form-action 'self'",
     );
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    if (req.secure) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // Reject cross-site state-changing API requests (CSRF / localhost drive-by protection).
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+      next();
+      return;
+    }
+
+    const fetchSite = req.header('sec-fetch-site')?.trim().toLowerCase();
+    if (fetchSite === 'cross-site') {
+      sendApiError(
+        res,
+        403,
+        'FORBIDDEN_ORIGIN',
+        'Cross-site state-changing requests are not permitted',
+      );
+      return;
+    }
+
+    const rawOrigin = req.header('origin')?.trim();
+    if (rawOrigin) {
+      let originUrl: URL;
+      try {
+        originUrl = new URL(rawOrigin);
+      } catch {
+        sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Malformed Origin header');
+        return;
+      }
+
+      const hostHeader = req.get('host')?.trim().toLowerCase();
+      const expectedSameOrigin = hostHeader ? `${req.protocol}://${hostHeader}` : null;
+      const normalizedOrigin = `${originUrl.protocol}//${originUrl.host.toLowerCase()}`;
+      const isSameOrigin = expectedSameOrigin !== null && normalizedOrigin === expectedSameOrigin;
+      const isAllowedDevVite =
+        env.nodeEnv !== 'production' && devAllowedOrigins.has(normalizedOrigin);
+
+      if (!isSameOrigin && !isAllowedDevVite) {
+        sendApiError(
+          res,
+          403,
+          'FORBIDDEN_ORIGIN',
+          'Cross-origin state-changing requests are not permitted',
+        );
+        return;
+      }
+    }
+
     next();
   });
 
@@ -72,7 +144,22 @@ export function createApp(
       createRunRateLimit: options.rateLimits?.createRun,
     }),
   );
-  app.use('/api', createReferenceRouter({ db }));
+  app.use(
+    '/api',
+    createReferenceRouter({
+      db,
+      env,
+      poExtractionGeminiClient: options.poExtractionGeminiClient,
+      poExtractionCache: options.poExtractionCache,
+      poExtractionTimeoutMs: options.poExtractionTimeoutMs,
+      poExtractionRetry: options.poExtractionRetry,
+      rateLimits: {
+        createVendor: options.rateLimits?.createVendor,
+        extractPurchaseOrder: options.rateLimits?.extractPurchaseOrder,
+        createPurchaseOrder: options.rateLimits?.createPurchaseOrder,
+      },
+    }),
+  );
   app.use(
     '/api',
     createDemoRouter({

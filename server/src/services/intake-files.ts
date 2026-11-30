@@ -9,6 +9,7 @@ import {
   statSync,
   unlinkSync,
 } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import multer, { MulterError } from 'multer';
@@ -154,31 +155,24 @@ export function resolveAllowedPdfPath(
  * Validate a persisted PDF during Stage 1 (intake):
  * non-empty, <= max_upload_size_mb, %PDF- magic bytes, valid/non-encrypted PDF, <= max_pages, SHA-256.
  */
-export async function validateAndHashPdf(
-  storedPath: string,
+export async function validatePdfBuffer(
+  buffer: Buffer,
   options: {
-    roots: AllowedPdfRoots;
     maxUploadSizeMb: number;
     maxPages: number;
+    resolvedPath?: string;
   },
 ): Promise<ValidatedPdfIntake> {
-  const resolvedPath = resolveAllowedPdfPath(storedPath, options.roots);
-  const stats = statSync(resolvedPath);
-  if (!stats.isFile() || stats.size <= 0) {
+  if (buffer.byteLength === 0) {
     throw new IntakeError('PDF file is empty (0 bytes)', 'EMPTY_PDF');
   }
 
   const maxBytes = options.maxUploadSizeMb * 1024 * 1024;
-  if (stats.size > maxBytes) {
+  if (buffer.byteLength > maxBytes) {
     throw new IntakeError(
       `PDF exceeds max_upload_size_mb (${String(options.maxUploadSizeMb)} MB)`,
       'FILE_TOO_LARGE',
     );
-  }
-
-  const buffer = readFileSync(resolvedPath);
-  if (buffer.byteLength === 0) {
-    throw new IntakeError('PDF file is empty (0 bytes)', 'EMPTY_PDF');
   }
 
   if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
@@ -213,12 +207,42 @@ export async function validateAndHashPdf(
   const sha256 = createHash('sha256').update(buffer).digest('hex');
 
   return {
-    resolvedPath,
+    resolvedPath: options.resolvedPath ?? '',
     byteSize: buffer.byteLength,
     pageCount,
     sha256,
     buffer,
   };
+}
+
+export async function validateAndHashPdf(
+  storedPath: string,
+  options: {
+    roots: AllowedPdfRoots;
+    maxUploadSizeMb: number;
+    maxPages: number;
+  },
+): Promise<ValidatedPdfIntake> {
+  const resolvedPath = resolveAllowedPdfPath(storedPath, options.roots);
+  const stats = await stat(resolvedPath);
+  if (!stats.isFile() || stats.size <= 0) {
+    throw new IntakeError('PDF file is empty (0 bytes)', 'EMPTY_PDF');
+  }
+
+  const maxBytes = options.maxUploadSizeMb * 1024 * 1024;
+  if (stats.size > maxBytes) {
+    throw new IntakeError(
+      `PDF exceeds max_upload_size_mb (${String(options.maxUploadSizeMb)} MB)`,
+      'FILE_TOO_LARGE',
+    );
+  }
+
+  const buffer = await readFile(resolvedPath);
+  return validatePdfBuffer(buffer, {
+    maxUploadSizeMb: options.maxUploadSizeMb,
+    maxPages: options.maxPages,
+    resolvedPath,
+  });
 }
 
 export function safeUnlink(filePath: string | undefined): void {
@@ -283,6 +307,9 @@ export function createPdfUploadMiddleware(options: {
       limits: {
         fileSize: maxBytes,
         files: 1,
+        fields: 5,
+        fieldSize: 16 * 1024,
+        parts: 6,
       },
       fileFilter: (_req, file, cb) => {
         if (!isPdfMimeAndExtension(file)) {
@@ -322,6 +349,77 @@ export function createPdfUploadMiddleware(options: {
         return;
       }
 
+      next();
+    });
+  };
+}
+
+/**
+ * In-memory single-PDF Multer middleware for transient PO extraction (writes nothing to disk).
+ */
+export function createInMemoryPdfUploadMiddleware(options: {
+  getMaxUploadSizeMb: () => number;
+}) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const maxBytes = options.getMaxUploadSizeMb() * 1024 * 1024;
+    const rawContentLength = req.headers['content-length'];
+    if (typeof rawContentLength === 'string') {
+      const declaredLength = Number.parseInt(rawContentLength, 10);
+      if (Number.isFinite(declaredLength) && declaredLength > maxBytes + 1_048_576) {
+        next(
+          new UploadRejectedError(
+            413,
+            'FILE_TOO_LARGE',
+            `Uploaded file exceeds the ${String(options.getMaxUploadSizeMb())} MB limit`,
+          ),
+        );
+        return;
+      }
+    }
+
+    const upload = multer({
+      storage: multer.memoryStorage(),
+      limits: {
+        fileSize: maxBytes,
+        files: 1,
+        fields: 5,
+        fieldSize: 16 * 1024,
+        parts: 6,
+      },
+      fileFilter: (_req, file, cb) => {
+        if (!isPdfMimeAndExtension(file)) {
+          cb(
+            new UploadRejectedError(
+              400,
+              'INVALID_FILE_TYPE',
+              'Only PDF uploads (.pdf with application/pdf MIME type) are accepted',
+            ),
+          );
+          return;
+        }
+        cb(null, true);
+      },
+    }).single('file');
+
+    upload(req, res, (err: unknown) => {
+      if (err) {
+        if (err instanceof MulterError) {
+          if (err.code === 'LIMIT_FILE_SIZE') {
+            next(
+              new UploadRejectedError(
+                413,
+                'FILE_TOO_LARGE',
+                `Uploaded file exceeds the ${String(options.getMaxUploadSizeMb())} MB limit`,
+              ),
+            );
+            return;
+          }
+          next(new UploadRejectedError(400, 'INVALID_UPLOAD', err.message));
+          return;
+        }
+        next(err);
+        return;
+      }
       next();
     });
   };
