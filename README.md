@@ -1,4 +1,4 @@
-````markdown
+
 # PayPilot
 
 **AI-assisted Accounts Payable invoice processing, with deterministic business decisions.**
@@ -348,4 +348,4 @@ PayPilot/
 ## Project status
 
 PayPilot has an implemented invoice-processing workflow, a React workbench, bundled demo scenarios, and an automated verification suite. The repository also includes a deployment configuration. Demo readiness and production readiness are different milestones: validate the end-to-end workflow against the target Gemini project and confirm persistence, recovery, security controls, and operations in the hosting environment before onboarding real users or invoices.
-````
+
