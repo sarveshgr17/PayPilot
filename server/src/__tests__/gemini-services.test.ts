@@ -6,6 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ExtractedInvoice } from '@paypilot/shared';
 import { loadEnv } from '../config/env.js';
 import {
+  buildExplanationPrompt,
+  EXPLANATION_SYSTEM_INSTRUCTION,
+} from '../config/explanation-prompt.js';
+import {
   buildExtractionJsonSchema,
   EXTRACTION_VERSION,
 } from '../config/extraction-prompt.js';
@@ -359,25 +363,28 @@ describe('Gemini extraction, retry, and explanation services', () => {
       billed_lines: [],
     };
 
-    // Inspect serialized Gemini prompt: must contain structured data and NO API secret or PDF inlineData
+    // Inspect serialized Gemini prompt: must contain clean business facts and NO secrets, PDF data, or internal rule IDs
     const capturedRequests: GeminiGenerateContentRequest[] = [];
     const okClient: GeminiTextClient = {
       generateContent: (req) => {
         capturedRequests.push(req);
         return Promise.resolve(
-          'Decision is Request info (100/100) due to missing invoice_number and currency; also verify lookalike VND-007 and PO overrun.',
+          'More information is needed because the invoice number and currency are missing. Please confirm vendor details directly with Horizon Semiconductor Supply Inc and review the purchase order overrun.',
         );
       },
     };
     const resOk = await generateRunExplanation(lookalikeCtx, env, { geminiClient: okClient });
     expect(resOk.source).toBe('gemini');
-    expect(resOk.explanation).toContain('Request info');
+    expect(resOk.explanation).toContain('invoice number and currency');
     const serialized = JSON.stringify(capturedRequests[0]);
     expect(serialized).not.toContain('super-secret-gemini-key');
     expect(serialized).not.toContain('inlineData');
     expect(serialized).not.toContain('%PDF-');
+    expect(serialized).not.toContain('required_fields_missing');
+    expect(serialized).not.toContain('cumulative_billing_exceeded');
+    expect(serialized).not.toContain('"risk_score"');
 
-    // Gemini outage -> deterministic fallback captures missing fields, vendor verification advice, and PO overrun
+    // Gemini outage -> deterministic fallback uses natural AP language with missing fields, lookalike check, and PO overrun
     const outageClient: GeminiTextClient = {
       generateContent: () => Promise.reject(new ApiError({ status: 503, message: 'Down' })),
     };
@@ -386,16 +393,18 @@ describe('Gemini extraction, retry, and explanation services', () => {
     });
     expect(resFallback.source).toBe('fallback');
     expect(resFallback.explanation).toContain('Request info');
-    expect(resFallback.explanation).toContain('invoice_number, currency');
+    expect(resFallback.explanation).toContain('invoice number and currency');
     expect(resFallback.explanation).toContain('Horizon Semiconductor Supply Inc');
-    expect(resFallback.explanation).toContain('VND-007');
-    expect(resFallback.explanation).toContain('Verify remittance details');
-    expect(resFallback.explanation).toContain('SCI401');
-    expect(resFallback.explanation).toContain('$10500.00');
+    expect(resFallback.explanation).toContain('SCI401 for $4,000.00');
+    expect(resFallback.explanation).toContain('$10,500.00');
+    expect(resFallback.explanation).toContain('$500.00');
+    expect(resFallback.explanation).not.toContain('cumulative_billing');
+    expect(resFallback.explanation).not.toContain('required_fields');
+    expect(resFallback.explanation).not.toContain('VND-007');
+    expect(resFallback.explanation).not.toMatch(/risk score/i);
 
-    // Direct helper check without API key returns clean fallback
     const directText = buildFallbackExplanation(lookalikeCtx);
-    expect(directText).toContain('cumulative_billing');
+    expect(directText).toBe(resFallback.explanation);
   });
 
   function makeRetryBaseExtracted(): ExtractedInvoice {
@@ -641,5 +650,409 @@ describe('Gemini extraction, retry, and explanation services', () => {
     expect(expNonRetry.source).toBe('fallback');
     expect(nonRetryCalls).toHaveLength(2); // 1 from extraction + 1 from explanation, zero retries
     expect(nonRetrySleeps).toEqual([]);
+  });
+
+  it('produces plain-English AP explanations and jargon-free prompts across Approve, Flag for review, Reject, and Request info', () => {
+    const forbiddenTerms = [
+      'required_fields',
+      'positive_amount',
+      'invoice_consistency',
+      'line_items_sum',
+      'tax_arithmetic',
+      'tax_id_match',
+      'amount_vs_po',
+      'line_items_vs_po',
+      'cumulative_billing',
+      'date_validity',
+      'duplicate_detection',
+      'currency_match',
+      'vendor_lookalike',
+      'required_fields_missing',
+      'cumulative_billing_exceeded',
+      'risk score',
+      'risk_score',
+      'edit distance',
+      'signal_id',
+      ' e4',
+      ' bps',
+      'pipeline stage',
+      'matching algorithm',
+    ];
+
+    const extractPromptFactsSection = (prompt: string): string => {
+      const marker = 'Invoice review facts:\n';
+      const idx = prompt.indexOf(marker);
+      expect(idx).toBeGreaterThan(-1);
+      return prompt.slice(idx + marker.length);
+    };
+
+    const assertNoTechnicalJargon = (text: string): void => {
+      const lower = text.toLowerCase();
+      for (const term of forbiddenTerms) {
+        expect(lower, `Unexpected technical term "${term}" in: ${text}`).not.toContain(term);
+      }
+    };
+
+    const vendor = SEED_VENDORS[0];
+    const po = SEED_PURCHASE_ORDERS[0];
+    const baseNormalised = normaliseInvoice(makeValidExtracted());
+
+    // 1. Approve (clean) — short, reassuring, mentions invoice/vendor/PO/amount without passing-check noise
+    const approveCtx = {
+      decision: 'Approve' as const,
+      risk_score: 0,
+      decision_reasons: [],
+      vendor_match: {
+        outcome: 'exact_or_alias_match' as const,
+        matched_vendor: vendor,
+        score: 1,
+        candidates: [],
+        notes: [],
+      },
+      po_match: {
+        outcome: 'found' as const,
+        po,
+        references: [po.id],
+        notes: [],
+      },
+      normalised: baseNormalised,
+      rules: [
+        {
+          id: 'duplicate_detection' as const,
+          name: 'Duplicate Detection',
+          status: 'pass' as const,
+          severity: 'low' as const,
+          detail: 'No duplicate runs found',
+        },
+      ],
+      billed_lines: [],
+    };
+    const approveFallback = buildFallbackExplanation(approveCtx);
+    const approvePrompt = buildExplanationPrompt(approveCtx);
+    expect(approveFallback).toContain('approved for processing');
+    expect(approveFallback).toContain('approved vendor');
+    expect(approveFallback).toContain('NS-2026-1001');
+    expect(approveFallback).toContain(vendor.name);
+    expect(approveFallback).toContain(po.id);
+    expect(approveFallback).toContain('within the $2,160.00');
+    expect(approveFallback).toContain('does not mean payment has already been sent');
+    expect(approveFallback.split('\n\n').length).toBeGreaterThanOrEqual(2);
+    expect(approveFallback).not.toMatch(/duplicate/i);
+    assertNoTechnicalJargon(approveFallback);
+    assertNoTechnicalJargon(extractPromptFactsSection(approvePrompt));
+    expect(EXPLANATION_SYSTEM_INSTRUCTION).toContain('Accounts Payable');
+
+    // 2. Flag for review — over PO cap ($550 higher) + tax ID mismatch + unit price overrun (without e4/edit distance)
+    const overTotalExtracted = makeValidExtracted({
+      total: { value: 2710, found: true, confidence: 0.99 },
+      subtotal: { value: 2550, found: true, confidence: 0.99 },
+    });
+    const flagCtx = {
+      decision: 'Flag for review' as const,
+      risk_score: 90,
+      decision_reasons: [
+        {
+          signal_id: 'amount_vs_po_exceeded',
+          tier: 3 as const,
+          severity: 'high' as const,
+          summary: 'Invoice total exceeds PO tolerance',
+        },
+        {
+          signal_id: 'tax_id_mismatch',
+          tier: 3 as const,
+          severity: 'critical' as const,
+          summary: 'Tax ID mismatch',
+        },
+      ],
+      vendor_match: {
+        outcome: 'exact_or_alias_match' as const,
+        matched_vendor: vendor,
+        score: 1,
+        candidates: [],
+        notes: [],
+      },
+      po_match: {
+        outcome: 'found' as const,
+        po,
+        references: [po.id],
+        notes: [],
+      },
+      normalised: normaliseInvoice(overTotalExtracted),
+      rules: [
+        {
+          id: 'amount_vs_po' as const,
+          name: 'Invoice Amount vs PO',
+          status: 'fail' as const,
+          severity: 'high' as const,
+          detail: 'Invoice total (271000 cents) exceeds PO cap (220320 cents)',
+          evidence: {
+            invoice_total_cents: 271_000,
+            po_total_cents: 216_000,
+            po_cap_cents: 220_320,
+            overage_cents: 55_000,
+          },
+        },
+        {
+          id: 'tax_id_match' as const,
+          name: 'Vendor Tax ID Match',
+          status: 'fail' as const,
+          severity: 'critical' as const,
+          detail: 'Tax ID mismatch against Northstar (edit distance 2)',
+          evidence: {
+            invoice_tax_id_norm: '943829999',
+            vendor_tax_id: vendor.tax_id,
+            edit_distance: 2,
+          },
+        },
+        {
+          id: 'line_items_vs_po' as const,
+          name: 'Line Items vs PO',
+          status: 'fail' as const,
+          severity: 'high' as const,
+          detail: 'Heavy-Duty Torque Wrench Set: unit price (1500000 e4) exceeds cap (1224000 e4)',
+          evidence: {
+            line_matches: [
+              {
+                description: 'Heavy-Duty Torque Wrench Set',
+                matched_po_line: 1,
+                unit_price_e4: 1_500_000,
+                po_unit_price_e4: 1_200_000,
+                unit_price_cap_e4: 1_224_000,
+              },
+            ],
+            quantity_checks: [],
+          },
+        },
+      ],
+      billed_lines: [],
+    };
+    const flagFallback = buildFallbackExplanation(flagCtx);
+    const flagPrompt = buildExplanationPrompt(flagCtx);
+    expect(flagFallback).toContain('flagged for review');
+    expect(flagFallback).toContain('placed on hold');
+    expect(flagFallback).toContain('is not rejected');
+    expect(flagFallback).toContain('$550.00');
+    expect(flagFallback).toContain('does not match the tax ID registered for');
+    expect(flagFallback).toContain('$150.00, compared with $120.00');
+    expect(flagFallback.split('\n\n')).toHaveLength(3);
+    assertNoTechnicalJargon(flagFallback);
+    assertNoTechnicalJargon(extractPromptFactsSection(flagPrompt));
+
+    // 3. Reject — blocked vendor, exact duplicate, and zero total (no override suggested)
+    const blockedVendor = SEED_VENDORS.find((v) => v.status === 'blocked')!;
+    const rejectCtx = {
+      decision: 'Reject' as const,
+      risk_score: 90,
+      decision_reasons: [
+        {
+          signal_id: 'vendor_blocked',
+          tier: 1 as const,
+          severity: 'critical' as const,
+          summary: 'Vendor is blocked',
+        },
+      ],
+      vendor_match: {
+        outcome: 'blocked' as const,
+        matched_vendor: blockedVendor,
+        score: 1,
+        candidates: [],
+        notes: ['Vendor is blocked'],
+      },
+      po_match: {
+        outcome: 'not_found' as const,
+        po: null,
+        references: ['PO-2026-9999'],
+        notes: [],
+      },
+      normalised: normaliseInvoice(
+        makeValidExtracted({ vendor_name: { value: blockedVendor.name, found: true, confidence: 0.99 } }),
+      ),
+      rules: [],
+      billed_lines: [],
+    };
+    const rejectFallback = buildFallbackExplanation(rejectCtx);
+    const rejectPrompt = buildExplanationPrompt(rejectCtx);
+    expect(rejectFallback).toContain('has been rejected');
+    expect(rejectFallback).toContain(blockedVendor.name);
+    expect(rejectFallback).toContain('Do not pay');
+    expect(rejectFallback).not.toMatch(/\boverride\b/i);
+    expect(rejectFallback.split('\n\n')).toHaveLength(3);
+    assertNoTechnicalJargon(rejectFallback);
+    assertNoTechnicalJargon(extractPromptFactsSection(rejectPrompt));
+
+    const duplicateRejectCtx = {
+      decision: 'Reject' as const,
+      risk_score: 95,
+      decision_reasons: [],
+      vendor_match: {
+        outcome: 'exact_or_alias_match' as const,
+        matched_vendor: vendor,
+        score: 1,
+        candidates: [],
+        notes: [],
+      },
+      po_match: {
+        outcome: 'found' as const,
+        po,
+        references: [po.id],
+        notes: [],
+      },
+      normalised: baseNormalised,
+      rules: [
+        {
+          id: 'duplicate_detection' as const,
+          name: 'Duplicate Detection',
+          status: 'fail' as const,
+          severity: 'critical' as const,
+          detail: 'Exact duplicate of run run-001',
+          evidence: {
+            duplicate_of_run_id: 'run-001',
+            match_type: 'exact',
+          },
+        },
+      ],
+      billed_lines: [],
+    };
+    const dupRejectFallback = buildFallbackExplanation(duplicateRejectCtx);
+    expect(dupRejectFallback).toContain('has been rejected');
+    expect(dupRejectFallback.toLowerCase()).toContain('duplicate');
+    expect(dupRejectFallback).not.toMatch(/\boverride\b/i);
+    assertNoTechnicalJargon(dupRejectFallback);
+    assertNoTechnicalJargon(extractPromptFactsSection(buildExplanationPrompt(duplicateRejectCtx)));
+
+    const zeroAmountRejectCtx = {
+      decision: 'Reject' as const,
+      risk_score: 80,
+      decision_reasons: [],
+      vendor_match: {
+        outcome: 'exact_or_alias_match' as const,
+        matched_vendor: vendor,
+        score: 1,
+        candidates: [],
+        notes: [],
+      },
+      po_match: {
+        outcome: 'found' as const,
+        po,
+        references: [po.id],
+        notes: [],
+      },
+      normalised: normaliseInvoice(
+        makeValidExtracted({
+          total: { value: 0, found: true, confidence: 0.99 },
+          subtotal: { value: 0, found: true, confidence: 0.99 },
+          tax_amount: { value: 0, found: true, confidence: 0.99 },
+        }),
+      ),
+      rules: [
+        {
+          id: 'positive_amount' as const,
+          name: 'Positive Amount',
+          status: 'fail' as const,
+          severity: 'critical' as const,
+          detail: 'Invoice total is $0.00',
+          evidence: { total_cents: 0 },
+        },
+      ],
+      billed_lines: [],
+    };
+    const zeroRejectFallback = buildFallbackExplanation(zeroAmountRejectCtx);
+    expect(zeroRejectFallback).toContain('has been rejected');
+    expect(zeroRejectFallback).toContain('$0.00');
+    expect(zeroRejectFallback).not.toMatch(/\boverride\b/i);
+    assertNoTechnicalJargon(zeroRejectFallback);
+
+    // 4. Request info — single missing field (invoice number) and multiple missing fields
+    const missingInvNumNormalised = normaliseInvoice(
+      makeValidExtracted({ invoice_number: { value: null, found: false, confidence: 0 } }),
+    );
+    const reqInfoCtx = {
+      decision: 'Request info' as const,
+      risk_score: 35,
+      decision_reasons: [
+        {
+          signal_id: 'required_fields_missing',
+          tier: 2 as const,
+          severity: 'high' as const,
+          summary: 'Missing invoice_number',
+        },
+      ],
+      vendor_match: {
+        outcome: 'exact_or_alias_match' as const,
+        matched_vendor: vendor,
+        score: 1,
+        candidates: [],
+        notes: [],
+      },
+      po_match: {
+        outcome: 'found' as const,
+        po,
+        references: [po.id],
+        notes: [],
+      },
+      normalised: missingInvNumNormalised,
+      rules: [
+        {
+          id: 'required_fields' as const,
+          name: 'Required Fields',
+          status: 'fail' as const,
+          severity: 'high' as const,
+          detail: 'Missing required fields: invoice_number',
+          evidence: { missing_fields: ['invoice_number'] },
+        },
+      ],
+      billed_lines: [],
+    };
+    const reqInfoFallback = buildFallbackExplanation(reqInfoCtx);
+    const reqInfoPrompt = buildExplanationPrompt(reqInfoCtx);
+    expect(reqInfoFallback).toContain('Request info');
+    expect(reqInfoFallback).toContain('an invoice number');
+    expect(reqInfoFallback).toContain('accurate payment records');
+    expect(reqInfoFallback).toContain(vendor.name);
+    expect(reqInfoFallback.split('\n\n')).toHaveLength(3);
+    assertNoTechnicalJargon(reqInfoFallback);
+    assertNoTechnicalJargon(extractPromptFactsSection(reqInfoPrompt));
+
+    const multiMissingReqInfoCtx = {
+      ...reqInfoCtx,
+      normalised: normaliseInvoice(
+        makeValidExtracted({
+          invoice_number: { value: null, found: false, confidence: 0 },
+          invoice_date: { value: null, found: false, confidence: 0 },
+          total: { value: null, found: false, confidence: 0 },
+        }),
+      ),
+      rules: [
+        {
+          id: 'required_fields' as const,
+          name: 'Required Fields',
+          status: 'fail' as const,
+          severity: 'high' as const,
+          detail: 'Missing required fields: invoice_number, invoice_date, total',
+          evidence: { missing_fields: ['invoice_number', 'invoice_date', 'total'] },
+        },
+        {
+          id: 'tax_id_match' as const,
+          name: 'Vendor Tax ID Match',
+          status: 'fail' as const,
+          severity: 'critical' as const,
+          detail: 'Tax ID mismatch against Northstar (edit distance 2)',
+          evidence: {
+            invoice_tax_id_norm: '943829999',
+            vendor_tax_id: vendor.tax_id,
+            edit_distance: 2,
+          },
+        },
+      ],
+    };
+    const multiReqInfoFallback = buildFallbackExplanation(multiMissingReqInfoCtx);
+    expect(multiReqInfoFallback).toContain('Request info');
+    expect(multiReqInfoFallback).toContain('invoice number');
+    expect(multiReqInfoFallback).toContain('invoice date');
+    expect(multiReqInfoFallback).toContain('invoice total');
+    expect(multiReqInfoFallback).toContain('tax ID');
+    expect(multiReqInfoFallback.split('\n\n')).toHaveLength(3);
+    assertNoTechnicalJargon(multiReqInfoFallback);
+    assertNoTechnicalJargon(extractPromptFactsSection(buildExplanationPrompt(multiMissingReqInfoCtx)));
   });
 });

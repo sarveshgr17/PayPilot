@@ -1,6 +1,13 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
-import { EmptyState, LoadingPanel } from './components/common/StatusState';
+import type { AuthSessionResponse } from '@paypilot/shared';
+import {
+  ApiClientError,
+  fetchAuthSession,
+  setUnauthorizedHandler,
+} from './lib/api';
+import { LockScreen } from './components/auth/LockScreen';
+import { EmptyState, ErrorBanner, LoadingPanel } from './components/common/StatusState';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 
@@ -26,14 +33,124 @@ const ReferenceDataPage = lazy(() =>
 );
 
 export function App() {
+  const [authSession, setAuthSession] = useState<AuthSessionResponse | null>(null);
+  const [authError, setAuthError] = useState<{ code?: string; message: string } | null>(null);
+  const [authCheckNonce, setAuthCheckNonce] = useState(0);
   const [resetNonce, setResetNonce] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    fetchAuthSession(controller.signal)
+      .then((session) => {
+        if (!active) return;
+        setAuthSession(session);
+        setAuthError(null);
+      })
+      .catch((err: unknown) => {
+        if (!active || (err instanceof Error && err.name === 'AbortError')) return;
+        if (err instanceof ApiClientError) {
+          setAuthError({ code: err.code, message: err.message });
+        } else {
+          setAuthError({
+            message: err instanceof Error ? err.message : 'Unable to verify session',
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [authCheckNonce]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setAuthSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              locked: true,
+              authenticated: false,
+              requires_secret: true,
+              csrf_token: null,
+              session_expires_at: null,
+            }
+          : null,
+      );
+      setAuthCheckNonce((prev) => prev + 1);
+    });
+
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, []);
 
   const handleDataReset = useCallback(() => {
     setResetNonce((prev) => prev + 1);
   }, []);
 
+  const handleLocked = useCallback(() => {
+    setAuthSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            locked: true,
+            authenticated: false,
+            csrf_token: null,
+            session_expires_at: null,
+          }
+        : null,
+    );
+  }, []);
+
+  if (authError && !authSession) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+        <div className="w-full max-w-md">
+          <ErrorBanner
+            title="Could not verify workspace access"
+            code={authError.code}
+            message={authError.message}
+            onRetry={() => {
+              setAuthError(null);
+              setAuthCheckNonce((prev) => prev + 1);
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (!authSession) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+        <div className="w-full max-w-sm">
+          <LoadingPanel message="Checking workspace access…" />
+        </div>
+      </div>
+    );
+  }
+
+  if (authSession.locked || !authSession.authenticated) {
+    return (
+      <LockScreen
+        secretConfigured={authSession.secret_configured}
+        onUnlocked={(next) => {
+          setAuthError(null);
+          setAuthSession(next);
+        }}
+      />
+    );
+  }
+
   return (
-    <AppShell onDataReset={handleDataReset}>
+    <AppShell
+      requiresSecret={authSession.requires_secret}
+      onLocked={handleLocked}
+      onDataReset={handleDataReset}
+    >
       <Suspense fallback={<LoadingPanel message="Loading page…" />}>
         <Routes>
           <Route path="/" element={<DashboardPage resetNonce={resetNonce} />} />

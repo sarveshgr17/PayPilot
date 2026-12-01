@@ -63,8 +63,8 @@ describe('Server foundation, health check, and smoke SSE', () => {
   it('validates shared schemas and env defaults cleanly', () => {
     const env = loadEnv({});
     expect(env.port).toBe(3001);
-    expect(env.geminiModel).toBe('gemini-3.8-flash');
-    expect(env.geminiFallbackModel).toBe('gemini-3.8-flash');
+    expect(env.geminiModel).toBe('gemini-3.5-flash-lite');
+    expect(env.geminiFallbackModel).toBe('gemini-3.1-flash-lite');
     expect(env.databasePath.endsWith(path.join('server', 'data', 'app.db'))).toBe(true);
     expect(env.uploadDir.endsWith(path.join('server', 'data', 'uploads'))).toBe(true);
 
@@ -144,8 +144,8 @@ describe('Server foundation, health check, and smoke SSE', () => {
     expect(body.db).toBe('ok');
     expect(body.wal).toBe(true);
     expect(body.models).toEqual({
-      primary: 'gemini-3.8-flash',
-      fallback: 'gemini-3.8-flash',
+      primary: 'gemini-3.5-flash-lite',
+      fallback: 'gemini-3.1-flash-lite',
     });
 
     const spaRes = await fetch(`${srv.baseUrl}/runs/demo`);

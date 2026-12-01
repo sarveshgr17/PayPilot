@@ -596,7 +596,7 @@ describe('Database migrations, repositories, and seed data', () => {
     putCachedExtraction(db, {
       file_hash: 'sha256-abc',
       extraction_version: 'v1',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-3.5-flash-lite',
       extracted_json: extracted,
       created_at: '2026-11-10T10:00:00.000Z',
     });
@@ -793,7 +793,7 @@ describe('Database migrations, repositories, and seed data', () => {
     putCachedExtraction(db, {
       file_hash: 'keep-me',
       extraction_version: 'v1',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-3.5-flash-lite',
       extracted_json: createSampleExtractedInvoice(),
       created_at: '2026-11-10T00:00:00.000Z',
     });

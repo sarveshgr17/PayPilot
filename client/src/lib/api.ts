@@ -1,5 +1,7 @@
 import {
   ApiErrorSchema,
+  AuthLogoutResponseSchema,
+  AuthSessionResponseSchema,
   CreatePurchaseOrderResponseSchema,
   CreateRunResponseSchema,
   CreateVendorResponseSchema,
@@ -16,6 +18,8 @@ import {
   SamplesListResponseSchema,
   VendorMatchResultSchema,
   VendorsListResponseSchema,
+  type AuthLogoutResponse,
+  type AuthSessionResponse,
   type CreatePurchaseOrderRequest,
   type CreatePurchaseOrderResponse,
   type CreateRunResponse,
@@ -35,6 +39,63 @@ import {
   type VendorMatchResult,
   type VendorsListResponse,
 } from '@paypilot/shared';
+
+let inMemoryCsrfToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+export function getActiveCsrfToken(): string | null {
+  return inMemoryCsrfToken;
+}
+
+export function setActiveCsrfToken(token: string | null): void {
+  inMemoryCsrfToken = token;
+}
+
+function readCsrfCookieFallback(): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null;
+  }
+  const pairs = document.cookie.split(';');
+  for (const name of ['__Host-paypilot_csrf', 'paypilot_csrf']) {
+    for (const pair of pairs) {
+      const eq = pair.indexOf('=');
+      if (eq <= 0) continue;
+      if (pair.slice(0, eq).trim() === name) {
+        try {
+          const decoded = decodeURIComponent(pair.slice(eq + 1).trim());
+          if (decoded) return decoded;
+        } catch {
+          // Ignore malformed cookie segment
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function resolveCsrfTokenForMutation(): string | null {
+  return inMemoryCsrfToken ?? readCsrfCookieFallback();
+}
+
+function applyCsrfHeaderToXhr(xhr: XMLHttpRequest): void {
+  const token = resolveCsrfTokenForMutation();
+  if (token) {
+    xhr.setRequestHeader('X-CSRF-Token', token);
+  }
+}
+
+function notifyUnauthorizedIfProtected(url: string, status: number): void {
+  // Never tear down the active UI session when POST /api/demo/reset returns 401:
+  // AppShell handles protected resets inline by prompting for the administrator reset secret.
+  if (status === 401 && !url.startsWith('/api/auth/') && url !== '/api/demo/reset') {
+    inMemoryCsrfToken = null;
+    unauthorizedHandler?.();
+  }
+}
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -103,13 +164,56 @@ async function fetchTypedJson<T>(
   parser: { parse: (val: unknown) => T },
   init: RequestInit = {},
 ): Promise<T> {
-  const res = await fetch(url, init);
+  const method = (init.method ?? 'GET').toUpperCase();
+  const headers = new Headers(init.headers);
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const csrfToken = resolveCsrfTokenForMutation();
+    if (csrfToken && !headers.has('X-CSRF-Token')) {
+      headers.set('X-CSRF-Token', csrfToken);
+    }
+  }
+
+  const res = await fetch(url, {
+    ...init,
+    credentials: 'same-origin',
+    headers,
+  });
   const text = await res.text();
   if (!res.ok) {
+    notifyUnauthorizedIfProtected(url, res.status);
     throw parseApiErrorPayload(res.status, text);
   }
   const json: unknown = text.length > 0 ? JSON.parse(text) : {};
   return parser.parse(json);
+}
+
+export async function fetchAuthSession(signal?: AbortSignal): Promise<AuthSessionResponse> {
+  const session = await fetchTypedJson('/api/auth/session', AuthSessionResponseSchema, { signal });
+  setActiveCsrfToken(session.csrf_token);
+  return session;
+}
+
+export async function loginWithSecret(
+  secret: string,
+  signal?: AbortSignal,
+): Promise<AuthSessionResponse> {
+  const session = await fetchTypedJson('/api/auth/login', AuthSessionResponseSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ secret }),
+    signal,
+  });
+  setActiveCsrfToken(session.csrf_token);
+  return session;
+}
+
+export async function logoutSession(signal?: AbortSignal): Promise<AuthLogoutResponse> {
+  const result = await fetchTypedJson('/api/auth/logout', AuthLogoutResponseSchema, {
+    method: 'POST',
+    signal,
+  });
+  setActiveCsrfToken(null);
+  return result;
 }
 
 export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
@@ -172,9 +276,11 @@ export async function fetchRunDetail(
   runId: string,
   signal?: AbortSignal,
 ): Promise<ParsedRunDetail> {
-  const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`, { signal });
+  const url = `/api/runs/${encodeURIComponent(runId)}`;
+  const res = await fetch(url, { signal, credentials: 'same-origin' });
   const text = await res.text();
   if (!res.ok) {
+    notifyUnauthorizedIfProtected(url, res.status);
     throw parseApiErrorPayload(res.status, text);
   }
   const json: unknown = JSON.parse(text);
@@ -201,8 +307,10 @@ export function uploadPdfInvoice(
   onProgress?: (percent: number) => void,
 ): { promise: Promise<CreateRunResponse>; abort: () => void } {
   const xhr = new XMLHttpRequest();
+  const url = '/api/runs';
   const promise = new Promise<CreateRunResponse>((resolve, reject) => {
-    xhr.open('POST', '/api/runs');
+    xhr.open('POST', url);
+    applyCsrfHeaderToXhr(xhr);
 
     xhr.upload.onprogress = (event) => {
       if (!onProgress) return;
@@ -228,6 +336,7 @@ export function uploadPdfInvoice(
         }
         return;
       }
+      notifyUnauthorizedIfProtected(url, xhr.status);
       reject(parseApiErrorPayload(xhr.status, xhr.responseText));
     };
 
@@ -296,8 +405,10 @@ export function extractPurchaseOrderPdf(
   onUploadProgress?: (percent: number) => void,
 ): { promise: Promise<ExtractPurchaseOrderResponse>; abort: () => void } {
   const xhr = new XMLHttpRequest();
+  const url = '/api/purchase-orders/extract';
   const promise = new Promise<ExtractPurchaseOrderResponse>((resolve, reject) => {
-    xhr.open('POST', '/api/purchase-orders/extract');
+    xhr.open('POST', url);
+    applyCsrfHeaderToXhr(xhr);
 
     xhr.upload.onprogress = (event) => {
       if (!onUploadProgress) return;
@@ -323,6 +434,7 @@ export function extractPurchaseOrderPdf(
         }
         return;
       }
+      notifyUnauthorizedIfProtected(url, xhr.status);
       reject(parseApiErrorPayload(xhr.status, xhr.responseText));
     };
 

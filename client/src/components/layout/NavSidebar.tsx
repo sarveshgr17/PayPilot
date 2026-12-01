@@ -4,8 +4,11 @@ import type { HealthResponse } from '@paypilot/shared';
 interface NavSidebarProps {
   health: HealthResponse | null;
   healthError: string | null;
+  requiresSecret?: boolean;
+  locking?: boolean;
   onRefreshHealth: () => void;
   onOpenReset: () => void;
+  onLock?: () => void;
 }
 
 const NAV_ITEMS = [
@@ -19,8 +22,11 @@ const NAV_ITEMS = [
 export function NavSidebar({
   health,
   healthError,
+  requiresSecret = false,
+  locking = false,
   onRefreshHealth,
   onOpenReset,
+  onLock,
 }: NavSidebarProps) {
   return (
     <aside className="flex w-full flex-col border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:self-start lg:overflow-y-auto lg:border-r lg:border-b-0">
@@ -94,6 +100,17 @@ export function NavSidebar({
         >
           Reset demo data
         </button>
+
+        {requiresSecret && onLock ? (
+          <button
+            type="button"
+            disabled={locking}
+            onClick={onLock}
+            className="mt-2 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+          >
+            {locking ? 'Locking…' : 'Lock workspace'}
+          </button>
+        ) : null}
       </div>
     </aside>
   );

@@ -142,7 +142,7 @@ export function DecisionSummaryCard({
 
         <div>
           <h3 className="text-xs font-semibold text-slate-700">Summary</h3>
-          <p className="mt-1 text-xs leading-relaxed text-slate-700">
+          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-700">
             {run.explanation ?? 'Writing summary…'}
           </p>
         </div>

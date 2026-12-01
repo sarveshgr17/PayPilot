@@ -39,6 +39,11 @@ export const DEFAULT_PO_CREATE_RATE_LIMIT = {
   windowMs: 60_000,
 } as const;
 
+export const DEFAULT_AUTH_LOGIN_RATE_LIMIT = {
+  maxRequests: 10,
+  windowMs: 60_000,
+} as const;
+
 export const DEFAULT_MAX_TRACKED_IPS = 2048;
 
 function normalizeIpString(raw: string): string {

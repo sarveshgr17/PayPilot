@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   PurchaseOrderExtractionDraft,
   PurchaseOrderWithBalance,
@@ -20,8 +20,14 @@ import {
 import {
   ApiClientError,
   buildRunsListUrl,
+  fetchAuthSession,
+  fetchVendors,
+  getActiveCsrfToken,
   parseApiErrorPayload,
   parseRunDetailPayload,
+  resetDemoDataRequest,
+  setActiveCsrfToken,
+  setUnauthorizedHandler,
   type ParsedRunDetail,
 } from '../api';
 import {
@@ -538,7 +544,7 @@ describe('Client lib utilities', () => {
       file_name: 'po-incomplete.pdf',
       sha256: 'abc123def456',
       page_count: 1,
-      model: 'gemini-3.8-flash',
+      model: 'gemini-3.5-flash-lite',
       cache_hit: false,
       extraction_version: 'po-v1',
       document_type: 'purchase_order',
@@ -758,5 +764,60 @@ describe('Client lib utilities', () => {
     expect(afterDecision.raw.run.decision).toBe('Approve');
     expect(afterDecision.raw.run.risk_score).toBe(5);
     expect(afterDecision.raw.run.billed_lines).toHaveLength(1);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setUnauthorizedHandler(null);
+    setActiveCsrfToken(null);
+  });
+
+  it('handles open recruitment session state and isolates protected /api/demo/reset 401 from global site lock', async () => {
+    let unauthorizedCalls = 0;
+    setUnauthorizedHandler(() => {
+      unauthorizedCalls += 1;
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/session') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                locked: false,
+                authenticated: true,
+                requires_secret: false,
+                secret_configured: false,
+                csrf_token: null,
+                session_expires_at: null,
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Auth required' } }),
+            { status: 401 },
+          ),
+        );
+      }),
+    );
+
+    const session = await fetchAuthSession();
+    expect(session.locked).toBe(false);
+    expect(session.authenticated).toBe(true);
+    expect(session.requires_secret).toBe(false);
+    expect(getActiveCsrfToken()).toBeNull();
+
+    // Protected /api/demo/reset 401 in open mode throws for AppShell inline modal prompt without locking site
+    await expect(resetDemoDataRequest()).rejects.toMatchObject({ status: 401 });
+    expect(unauthorizedCalls).toBe(0);
+
+    // Normal data endpoint 401 still invokes unauthorizedHandler to re-lock when site auth expires
+    await expect(fetchVendors()).rejects.toMatchObject({ status: 401 });
+    expect(unauthorizedCalls).toBe(1);
   });
 });

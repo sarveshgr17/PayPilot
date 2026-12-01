@@ -16,7 +16,7 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
    npm run dev
    ```
    Open **`http://localhost:5173`** in Chrome (or `npm run build && npm run start` -> `http://127.0.0.1:3001`).
-3. Confirm the left sidebar **System Health** box reports `Online (WAL)` with models `gemini-3.8-flash` / `gemini-3.8-flash`.
+3. Confirm the left sidebar **System Health** box reports `Connected` (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite` via `/api/health`).
 4. **Clean-slate check:** If prior runs or custom vendors/POs exist, click **Reset demo data** in the sidebar and confirm.
    - `POST /api/demo/reset` clears `stage_logs`, `runs`, user-created `purchase_orders`, and user-created `vendors` (in FK-safe order), restores default `settings`, and deletes uploaded files in `UPLOAD_DIR` plus any orphaned `.upload-*.part` files while **preserving the 13 seeded vendors, 13 seeded POs, bundled test PDFs, and `extraction_cache`**. Ordinary server restarts retain user-created vendors, POs, and runs.
    - PO PDF extraction (`POST /api/purchase-orders/extract`) uses a bounded 20-entry in-memory cache keyed by `(file_hash, po_extraction_version)` and never persists extraction results or disk files until you explicitly confirm **Save PO**.

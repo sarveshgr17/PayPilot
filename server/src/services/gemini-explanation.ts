@@ -1,8 +1,9 @@
-import { isRuleSkipped } from '@paypilot/shared';
 import type { AppEnv } from '../config/env.js';
 import {
+  buildBusinessExplanationFacts,
   buildExplanationPrompt,
   EXPLANATION_SYSTEM_INSTRUCTION,
+  joinEnglishList,
   type StructuredExplanationContext,
 } from '../config/explanation-prompt.js';
 import {
@@ -28,132 +29,148 @@ export interface ExplanationGenerationResult {
   fallbackReason: string | null;
 }
 
-function formatCentsUsd(cents: number): string {
-  const sign = cents < 0 ? '-' : '';
-  const abs = Math.abs(cents);
-  return `${sign}$${(abs / 100).toFixed(2)}`;
+const MAX_FALLBACK_CONCERNS = 5;
+
+function buildInvoiceOverviewSubject(
+  facts: ReturnType<typeof buildBusinessExplanationFacts>,
+  options: { lowercaseLead?: boolean } = {},
+): string {
+  const base = facts.invoice_number
+    ? `${options.lowercaseLead ? 'invoice' : 'Invoice'} ${facts.invoice_number}`
+    : options.lowercaseLead
+      ? 'this invoice'
+      : 'This invoice';
+  const vendorPart = facts.vendor_name ? ` from ${facts.vendor_name}` : '';
+  const totalPart = facts.invoice_total ? ` for ${facts.invoice_total}` : '';
+  return `${base}${vendorPart}${totalPart}`;
+}
+
+function lowercaseLeadingGenericWord(sentence: string): string {
+  const genericStarters = [
+    'The ',
+    'This ',
+    'An ',
+    'A ',
+    'Previous ',
+    'Another ',
+    'One ',
+    'Purchase ',
+    'We ',
+    'Two ',
+    'Including ',
+  ];
+  for (const starter of genericStarters) {
+    if (sentence.startsWith(starter)) {
+      return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+    }
+  }
+  return sentence;
+}
+
+function summarizeMissingFieldsWhy(
+  missingDetails: ReturnType<typeof buildBusinessExplanationFacts>['missing_details'],
+): string {
+  if (missingDetails.length === 0) {
+    return 'These billing details are required to keep accurate records and verify payment before processing.';
+  }
+  if (missingDetails.length === 1) {
+    const only = missingDetails[0];
+    return `This information is required to ${only?.why_needed ?? 'process payment accurately'}.`;
+  }
+  const reasons = missingDetails.slice(0, 3).map((m) => m.why_needed);
+  return `These details are needed to ${joinEnglishList(reasons)}.`;
 }
 
 /**
- * Deterministic template fallback explanation built purely from structured stage & rule evidence.
- * Guarantees plain-English clerk guidance whenever Gemini is unavailable.
+ * Deterministic template fallback explanation built purely from business facts.
+ * Structured across What happened, Why this decision was made, and What to do next
+ * in plain SME Accounts Payable English with zero internal terminology.
  */
 export function buildFallbackExplanation(
   ctx: StructuredExplanationContext,
 ): string {
-  const sentences: string[] = [];
-  const signalList = ctx.decision_reasons.map((r) => r.signal_id).join(', ') || 'none';
+  const facts = buildBusinessExplanationFacts(ctx);
+  const subject = buildInvoiceOverviewSubject(facts);
 
-  sentences.push(
-    `Deterministic outcome: ${ctx.decision} (risk score ${String(ctx.risk_score)}/100; signals: ${signalList}).`,
-  );
+  switch (facts.decision) {
+    case 'Approve': {
+      const poPhrase = facts.po_number ? `open purchase order ${facts.po_number}` : 'an open purchase order';
+      const vendorPhrase = facts.vendor_name
+        ? `approved vendor ${facts.vendor_name}`
+        : 'an approved supplier';
+      const amountPhrase =
+        facts.invoice_total && facts.po_total
+          ? `and confirmed the billed amount (${facts.invoice_total}) is within the ${facts.po_total} authorized on the order`
+          : facts.invoice_total
+            ? `and verified the billed total (${facts.invoice_total})`
+            : 'with no discrepancies';
+      const whyPart =
+        facts.minor_notes.length > 0
+          ? `We matched the invoice to ${vendorPhrase} and ${poPhrase}. ${facts.minor_notes[0]}`
+          : `We matched the invoice to ${vendorPhrase} and ${poPhrase}, ${amountPhrase}.`;
+      return `${subject} has been approved for processing.\n\n${whyPart} ${facts.next_step}`;
+    }
 
-  // Required-fields detail for Request info
-  const reqFieldsRule = ctx.rules.find((r) => r.id === 'required_fields');
-  if (reqFieldsRule?.status === 'fail') {
-    const missingFields = Array.isArray(reqFieldsRule.evidence?.missing_fields)
-      ? (reqFieldsRule.evidence.missing_fields as string[])
-      : [];
-    if (missingFields.length > 0) {
-      sentences.push(
-        `Missing or ambiguous required fields (required_fields): ${missingFields.join(', ')}.`,
-      );
-    } else {
-      sentences.push(`Required-field check failed (required_fields): ${reqFieldsRule.detail}.`);
+    case 'Reject': {
+      const issues = facts.findings.slice(0, MAX_FALLBACK_CONCERNS);
+      const whatHappened = `${subject} has been rejected and cannot be accepted for payment.`;
+      const whyBody =
+        issues.length > 0
+          ? issues.map((item) => `${item.what_was_found} ${item.why_it_matters}`).join(' ')
+          : 'The invoice cannot be paid under standard vendor and billing requirements.';
+      return `${whatHappened}\n\n${whyBody}\n\n${facts.next_step}`;
+    }
+
+    case 'Request info': {
+      const targetSubject = buildInvoiceOverviewSubject(facts, { lowercaseLead: true });
+      const whatHappened = `More information is needed before we can process ${targetSubject} (Request info).`;
+
+      const fieldLabels = facts.missing_details.map((d) => d.field);
+      const firstField = fieldLabels[0];
+      const article = firstField && /^[aeiou]/i.test(firstField) ? 'an' : 'a';
+      const missingSentence =
+        firstField && fieldLabels.length === 1
+          ? `We could not identify ${article} ${firstField} on the submitted document.`
+          : fieldLabels.length > 1
+            ? `The submitted document is missing the ${joinEnglishList(fieldLabels)}.`
+            : 'Required billing information is missing or unclear on the submitted document.';
+
+      const whyMissing = summarizeMissingFieldsWhy(facts.missing_details);
+      const secondaryConcerns = facts.findings.slice(0, 2);
+      const secondarySentence =
+        secondaryConcerns.length > 0
+          ? ` In addition, ${secondaryConcerns
+              .map((c) => `${lowercaseLeadingGenericWord(c.what_was_found)} ${c.why_it_matters}`)
+              .join(' ')}`
+          : '';
+
+      return `${whatHappened}\n\n${missingSentence} ${whyMissing}${secondarySentence}\n\n${facts.next_step}`;
+    }
+
+    case 'Flag for review': {
+      const issues = facts.findings.slice(0, MAX_FALLBACK_CONCERNS);
+      const poNote = facts.po_number ? ` against purchase order ${facts.po_number}` : '';
+      const whatHappened = `${subject}${poNote} has been flagged for review and placed on hold — it is not rejected, but needs a quick check before moving forward.`;
+
+      let whyBody: string;
+      if (issues.length === 0) {
+        whyBody = 'Some billing details could not be confirmed automatically and need a human review before approving payment.';
+      } else if (issues.length === 1) {
+        const only = issues[0];
+        whyBody = `${only?.what_was_found ?? ''} ${only?.why_it_matters ?? ''}`.trim();
+      } else {
+        const ordLabels = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
+        whyBody = issues
+          .map((item, idx) => {
+            const prefix = `${ordLabels[idx] ?? 'Next'}, `;
+            return `${prefix}${lowercaseLeadingGenericWord(item.what_was_found)} ${item.why_it_matters}`;
+          })
+          .join(' ');
+      }
+
+      return `${whatHappened}\n\n${whyBody}\n\n${facts.next_step}`;
     }
   }
-
-  // Vendor impersonation / ambiguity / tax ID verification guidance
-  const taxIdRule = ctx.rules.find((r) => r.id === 'tax_id_match');
-  const needsVendorVerification =
-    ctx.vendor_match.outcome === 'lookalike' ||
-    ctx.vendor_match.outcome === 'ambiguous' ||
-    taxIdRule?.status === 'fail';
-
-  if (ctx.vendor_match.outcome === 'lookalike') {
-    const closest = ctx.vendor_match.candidates[0];
-    sentences.push(
-      `Vendor check flagged potential lookalike impersonation of registered vendor ${closest ? `${closest.vendor_name} (${closest.vendor_id}, similarity ${closest.score.toFixed(3)})` : 'record'}.`,
-    );
-  } else if (ctx.vendor_match.outcome === 'ambiguous') {
-    sentences.push(`Vendor check found an ambiguous match: ${ctx.vendor_match.notes[0] ?? 'multiple candidates'}.`);
-  } else if (ctx.vendor_match.outcome === 'unknown') {
-    sentences.push(`Vendor is unrecognised in the approved directory (${ctx.vendor_match.notes[0] ?? 'vendor_unknown'}).`);
-  } else if (ctx.vendor_match.outcome === 'blocked') {
-    sentences.push(`Vendor matched a blocked supplier (${ctx.vendor_match.notes[0] ?? 'vendor_blocked'}).`);
-  }
-
-  if (taxIdRule && taxIdRule.status !== 'pass' && !isRuleSkipped(taxIdRule)) {
-    sentences.push(`Tax ID validation (${taxIdRule.id}: ${taxIdRule.status}): ${taxIdRule.detail}.`);
-  }
-
-  if (needsVendorVerification) {
-    sentences.push(
-      'Action: Verify remittance details, tax ID, and invoice authenticity directly with the registered vendor before payment.',
-    );
-  }
-
-  // PO overrun details (cumulative_billing / amount_vs_po)
-  const cumRule = ctx.rules.find((r) => r.id === 'cumulative_billing');
-  const amtRule = ctx.rules.find((r) => r.id === 'amount_vs_po');
-  if (cumRule?.status === 'fail' && cumRule.evidence) {
-    const ev = cumRule.evidence;
-    const poTotal = typeof ev.po_total_cents === 'number' ? ev.po_total_cents : 0;
-    const priorBilled = typeof ev.prior_billed_cents === 'number' ? ev.prior_billed_cents : 0;
-    const projected = typeof ev.projected_billed_cents === 'number' ? ev.projected_billed_cents : 0;
-    const cap = typeof ev.po_cap_cents === 'number' ? ev.po_cap_cents : poTotal;
-    const overrun = projected - poTotal;
-    const ledger = Array.isArray(ev.prior_ledger)
-      ? (ev.prior_ledger as Array<{ run_id?: string; invoice_number_norm?: string | null; amount_cents?: number }>)
-      : [];
-    const priorNames =
-      ledger.length > 0
-        ? ledger
-            .map(
-              (item) =>
-                `${item.invoice_number_norm ?? item.run_id ?? 'prior'} (${formatCentsUsd(item.amount_cents ?? 0)})`,
-            )
-            .join(', ')
-        : 'none';
-
-    sentences.push(
-      `PO overrun detected (cumulative_billing): prior invoices [${priorNames}] billed ${formatCentsUsd(priorBilled)} against PO total ${formatCentsUsd(poTotal)} (cap ${formatCentsUsd(cap)}); this invoice brings cumulative billing to ${formatCentsUsd(projected)}, exceeding the PO by ${formatCentsUsd(overrun)}.`,
-    );
-  } else if (amtRule?.status === 'fail' && amtRule.evidence) {
-    const ev = amtRule.evidence;
-    const invTotal = typeof ev.invoice_total_cents === 'number' ? ev.invoice_total_cents : 0;
-    const poTotal = typeof ev.po_total_cents === 'number' ? ev.po_total_cents : 0;
-    const overage = typeof ev.overage_cents === 'number' ? ev.overage_cents : invTotal - poTotal;
-    sentences.push(
-      `Invoice amount (${formatCentsUsd(invTotal)}) exceeds PO total (${formatCentsUsd(poTotal)}) by ${formatCentsUsd(overage)} (amount_vs_po).`,
-    );
-  } else if (amtRule?.status === 'warn' && !isRuleSkipped(amtRule)) {
-    sentences.push(`Variance notice (amount_vs_po): ${amtRule.detail}.`);
-  }
-
-  // Secondary non-Request-info failures / warnings not yet surfaced
-  const alreadyCoveredIds = new Set([
-    'required_fields',
-    'tax_id_match',
-    'cumulative_billing',
-    'amount_vs_po',
-  ]);
-  const extraFindings = ctx.rules.filter(
-    (r) =>
-      !alreadyCoveredIds.has(r.id) &&
-      r.status !== 'pass' &&
-      !isRuleSkipped(r) &&
-      (r.status === 'fail' || r.id === 'duplicate_detection'),
-  );
-  for (const rule of extraFindings) {
-    sentences.push(`${rule.id} (${rule.status}): ${rule.detail}.`);
-  }
-
-  if (ctx.po_match.outcome !== 'found' && ctx.po_match.notes.length > 0) {
-    sentences.push(`PO match (${ctx.po_match.outcome}): ${ctx.po_match.notes[0]}.`);
-  }
-
-  return sentences.join(' ');
 }
 
 /**

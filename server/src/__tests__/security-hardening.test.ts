@@ -1,17 +1,19 @@
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ApiErrorSchema } from '@paypilot/shared';
+import { ApiErrorSchema, AuthSessionResponseSchema } from '@paypilot/shared';
 import express from 'express';
 import { PDFDocument } from 'pdf-lib';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, type CreateAppOptions } from '../app.js';
-import { loadEnv, type AppEnv } from '../config/env.js';
+import { loadEnv, REPO_ROOT, type AppEnv } from '../config/env.js';
+import { bootstrapServer } from '../index.js';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
 import { runMigrations } from '../db/migrations.js';
 import { seedReferenceData } from '../db/seed.js';
+import { AdminSessionStore } from '../middleware/auth.js';
 import { createIpRateLimiter } from '../middleware/rate-limit.js';
 import { PipelineEventBus } from '../pipeline/event-bus.js';
 import { PipelineQueue } from '../pipeline/queue.js';
@@ -98,30 +100,58 @@ afterEach(async () => {
 });
 
 describe('Security hardening checks', () => {
-  it('fails closed on production POST /api/demo/reset even when DEMO_MODE=true unless explicitly opted in', async () => {
-    // 1. NODE_ENV=production + DEMO_MODE=true + no ADMIN_RESET_SECRET -> 403 RESET_FORBIDDEN
+  it('fails closed in production when ADMIN_SECRET is missing and requires secret across APIs when configured', async () => {
+    // 1. NODE_ENV=production + no ADMIN_SECRET -> site stays locked across data & reset routes
     const prodNoSecret = await startTestApp({
       NODE_ENV: 'production',
       DEMO_MODE: 'true',
-      ADMIN_RESET_SECRET: '',
+      ALLOW_UNSAFE_PRODUCTION_DEMO_MODE: 'true',
+      ADMIN_SECRET: '',
     });
-    const res403 = await fetch(`${prodNoSecret.baseUrl}/api/demo/reset`, {
+
+    const sessionRes = await fetch(`${prodNoSecret.baseUrl}/api/auth/session`);
+    expect(sessionRes.status).toBe(200);
+    const sessionBody = AuthSessionResponseSchema.parse(await sessionRes.json());
+    expect(sessionBody.locked).toBe(true);
+    expect(sessionBody.authenticated).toBe(false);
+    expect(sessionBody.requires_secret).toBe(true);
+    expect(sessionBody.secret_configured).toBe(false);
+
+    const setCookieHeaders = sessionRes.headers.getSetCookie();
+    const csrfCookieHeader = setCookieHeaders
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
+
+    const loginNoSecret = await fetch(`${prodNoSecret.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: csrfCookieHeader,
+        'X-CSRF-Token': sessionBody.csrf_token ?? '',
+      },
+      body: JSON.stringify({ secret: 'anything' }),
+    });
+    expect(loginNoSecret.status).toBe(503);
+
+    const runs401 = await fetch(`${prodNoSecret.baseUrl}/api/runs`);
+    expect(runs401.status).toBe(401);
+    const reset401 = await fetch(`${prodNoSecret.baseUrl}/api/demo/reset`, {
       method: 'POST',
     });
-    expect(res403.status).toBe(403);
-    const err403 = ApiErrorSchema.parse(await res403.json());
-    expect(err403.error.code).toBe('RESET_FORBIDDEN');
+    expect(reset401.status).toBe(401);
 
-    // 2. NODE_ENV=production + DEMO_MODE=true + ADMIN_RESET_SECRET -> requires Bearer auth
+    // 2. NODE_ENV=production + ADMIN_SECRET -> /api/health stays open; APIs & reset require valid auth
     const prodWithSecret = await startTestApp({
       NODE_ENV: 'production',
       DEMO_MODE: 'true',
-      ADMIN_RESET_SECRET: 'prod-secret-token-value',
+      ADMIN_SECRET: 'prod-secret-token-value',
     });
-    const unauth = await fetch(`${prodWithSecret.baseUrl}/api/demo/reset`, {
-      method: 'POST',
-    });
-    expect(unauth.status).toBe(401);
+    expect((await fetch(`${prodWithSecret.baseUrl}/api/health`)).status).toBe(200);
+    expect((await fetch(`${prodWithSecret.baseUrl}/api/vendors`)).status).toBe(401);
+    expect((await fetch(`${prodWithSecret.baseUrl}/api/demo/reset`, { method: 'POST' })).status).toBe(
+      401,
+    );
 
     const wrongToken = await fetch(`${prodWithSecret.baseUrl}/api/demo/reset`, {
       method: 'POST',
@@ -129,22 +159,192 @@ describe('Security hardening checks', () => {
     });
     expect(wrongToken.status).toBe(401);
 
-    const okAuth = await fetch(`${prodWithSecret.baseUrl}/api/demo/reset`, {
+    const okRuns = await fetch(`${prodWithSecret.baseUrl}/api/runs`, {
+      headers: { Authorization: 'Bearer prod-secret-token-value' },
+    });
+    expect(okRuns.status).toBe(200);
+
+    const okReset = await fetch(`${prodWithSecret.baseUrl}/api/demo/reset`, {
       method: 'POST',
       headers: { Authorization: 'Bearer prod-secret-token-value' },
     });
-    expect(okAuth.status).toBe(200);
+    expect(okReset.status).toBe(200);
 
-    // 3. Explicit ALLOW_UNSAFE_PRODUCTION_DEMO_MODE=true enables unauthenticated reset
-    const prodExplicitOptIn = await startTestApp({
-      NODE_ENV: 'production',
-      DEMO_MODE: 'true',
-      ALLOW_UNSAFE_PRODUCTION_DEMO_MODE: 'true',
+    // /api/smoke/sse is disabled in production even when authenticated
+    const prodSmoke = await fetch(`${prodWithSecret.baseUrl}/api/smoke/sse`, {
+      headers: { Authorization: 'Bearer prod-secret-token-value' },
     });
-    const okOptIn = await fetch(`${prodExplicitOptIn.baseUrl}/api/demo/reset`, {
+    expect(prodSmoke.status).toBe(404);
+  });
+
+  it('enforces site-wide ADMIN_SECRET cookie sessions, CSRF tokens, brute-force limits, expiration, and logout', async () => {
+    let nowMs = 1_700_000_000_000;
+    const sessionStore = new AdminSessionStore({
+      idleTtlMs: 30_000,
+      absoluteTtlMs: 60_000,
+      nowMs: () => nowMs,
+    });
+
+    const srv = await startTestApp(
+      {
+        NODE_ENV: 'development',
+        DEMO_MODE: 'false',
+        TRUST_PROXY: '1',
+        ADMIN_SECRET: 'super-lock-secret-999',
+      },
+      {
+        sessionStore,
+        rateLimits: {
+          authLogin: { maxRequests: 4, windowMs: 60_000, nowMs: () => nowMs },
+        },
+      },
+    );
+
+    // Locked initially: /api/health works, business endpoints reject
+    expect((await fetch(`${srv.baseUrl}/api/health`)).status).toBe(200);
+    expect((await fetch(`${srv.baseUrl}/api/vendors`)).status).toBe(401);
+    expect((await fetch(`${srv.baseUrl}/api/runs/seed-missing/file`)).status).toBe(401);
+
+    const initSessionRes = await fetch(`${srv.baseUrl}/api/auth/session`);
+    expect(initSessionRes.status).toBe(200);
+    const initSession = AuthSessionResponseSchema.parse(await initSessionRes.json());
+    expect(initSession.locked).toBe(true);
+    expect(initSession.requires_secret).toBe(true);
+    expect(initSession.secret_configured).toBe(true);
+    expect(initSession.csrf_token).toBeTruthy();
+
+    const preLoginCookies = initSessionRes.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
+
+    // Login without CSRF header fails with 403 CSRF_TOKEN_INVALID
+    const missingCsrfLogin = await fetch(`${srv.baseUrl}/api/auth/login`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: preLoginCookies },
+      body: JSON.stringify({ secret: 'super-lock-secret-999' }),
     });
-    expect(okOptIn.status).toBe(200);
+    expect(missingCsrfLogin.status).toBe(403);
+    expect(ApiErrorSchema.parse(await missingCsrfLogin.json()).error.code).toBe('CSRF_TOKEN_INVALID');
+
+    // Wrong secret returns 401 INVALID_CREDENTIALS (attempt 2 & 3 hit limit on 4th)
+    for (let i = 0; i < 2; i += 1) {
+      const badLogin = await fetch(`${srv.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: preLoginCookies,
+          'X-CSRF-Token': initSession.csrf_token ?? '',
+        },
+        body: JSON.stringify({ secret: 'wrong-password' }),
+      });
+      expect(badLogin.status).toBe(401);
+    }
+
+    // Valid login under forwarded HTTPS sets hardened __Host- + Secure + HttpOnly cookies
+    const okHttpsLogin = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-Proto': 'https',
+        Cookie: preLoginCookies,
+        'X-CSRF-Token': initSession.csrf_token ?? '',
+      },
+      body: JSON.stringify({ secret: 'super-lock-secret-999' }),
+    });
+    expect(okHttpsLogin.status).toBe(200);
+    const okBody = AuthSessionResponseSchema.parse(await okHttpsLogin.json());
+    expect(okBody.locked).toBe(false);
+    expect(okBody.authenticated).toBe(true);
+    expect(okBody.csrf_token).toBeTruthy();
+    expect(okBody.csrf_token).not.toBe(initSession.csrf_token);
+
+    const setCookiesHttps = okHttpsLogin.headers.getSetCookie();
+    const sessionSetCookie = setCookiesHttps.find((c) => c.startsWith('__Host-paypilot_session='));
+    expect(sessionSetCookie).toBeDefined();
+    expect(sessionSetCookie).toContain('HttpOnly');
+    expect(sessionSetCookie).toContain('Secure');
+    expect(sessionSetCookie).toContain('SameSite=Lax');
+
+    // 5th attempt hits IP brute-force rate limit (429)
+    const rateLimitedLogin = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: preLoginCookies,
+        'X-CSRF-Token': initSession.csrf_token ?? '',
+      },
+      body: JSON.stringify({ secret: 'super-lock-secret-999' }),
+    });
+    expect(rateLimitedLogin.status).toBe(429);
+
+    const authedCookies = setCookiesHttps
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
+
+    // Cookie unlocks protected GETs
+    const vendorsRes = await fetch(`${srv.baseUrl}/api/vendors`, {
+      headers: { Cookie: authedCookies },
+    });
+    expect(vendorsRes.status).toBe(200);
+
+    // Cookie mutations require matching rotated X-CSRF-Token
+    const resetMissingCsrf = await fetch(`${srv.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+      headers: { Cookie: authedCookies },
+    });
+    expect(resetMissingCsrf.status).toBe(403);
+
+    const resetValid = await fetch(`${srv.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+      headers: {
+        Cookie: authedCookies,
+        'X-CSRF-Token': okBody.csrf_token ?? '',
+      },
+    });
+    expect(resetValid.status).toBe(200);
+
+    // Idle timeout invalidates session after 30s of inactivity
+    nowMs += 31_000;
+    const expiredRes = await fetch(`${srv.baseUrl}/api/vendors`, {
+      headers: { Cookie: authedCookies },
+    });
+    expect(expiredRes.status).toBe(401);
+
+    // Re-login (after window expires) and verify logout revokes session
+    nowMs += 61_000;
+    const reloginRes = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: preLoginCookies,
+        'X-CSRF-Token': initSession.csrf_token ?? '',
+      },
+      body: JSON.stringify({ secret: 'super-lock-secret-999' }),
+    });
+    expect(reloginRes.status).toBe(200);
+    const reloginBody = AuthSessionResponseSchema.parse(await reloginRes.json());
+    const reloginCookies = reloginRes.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
+
+    const logoutRes = await fetch(`${srv.baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: reloginCookies,
+        'X-CSRF-Token': reloginBody.csrf_token ?? '',
+      },
+    });
+    expect(logoutRes.status).toBe(200);
+
+    const afterLogoutRes = await fetch(`${srv.baseUrl}/api/vendors`, {
+      headers: { Cookie: reloginCookies },
+    });
+    expect(afterLogoutRes.status).toBe(401);
   });
 
   it('blocks cross-site/cross-origin state-changing API requests (CSRF guard) and sets strict security headers', async () => {
@@ -214,7 +414,7 @@ describe('Security hardening checks', () => {
 
     const prodSrv = await startTestApp({
       NODE_ENV: 'production',
-      ADMIN_RESET_SECRET: 'prod-secret',
+      ADMIN_SECRET: 'prod-secret',
     });
     const prodViteRejected = await fetch(`${prodSrv.baseUrl}/api/demo/reset`, {
       method: 'POST',
@@ -372,5 +572,341 @@ describe('Security hardening checks', () => {
     expect(res.status).toBe(400);
     const body = ApiErrorSchema.parse(await res.json());
     expect(body.error.code).toBe('INVALID_UPLOAD');
+  });
+
+  it('supports configurable APP_ACCESS_PASSWORD_ENABLED (Private vs Recruitment demo) while independently enforcing ADMIN_RESET_SECRET and frontend secret isolation', async () => {
+    const siteSecret = 'private-site-secret-111';
+    const resetSecret = 'independent-reset-secret-222';
+    const geminiSecret = 'AIzaSyFakeSecretValueNeverExpose987654';
+
+    // Invalid boolean value fails closed at startup config validation
+    expect(() => loadEnv({ APP_ACCESS_PASSWORD_ENABLED: 'maybe' })).toThrow();
+
+    // 1. Private mode explicitly enabled in development even without ADMIN_SECRET fails closed
+    const lockedDevNoSecret = await startTestApp({
+      NODE_ENV: 'development',
+      APP_ACCESS_PASSWORD_ENABLED: 'true',
+      ADMIN_SECRET: '',
+    });
+    const lockedDevSession = AuthSessionResponseSchema.parse(
+      await (await fetch(`${lockedDevNoSecret.baseUrl}/api/auth/session`)).json(),
+    );
+    expect(lockedDevSession.locked).toBe(true);
+    expect(lockedDevSession.requires_secret).toBe(true);
+    expect(lockedDevSession.secret_configured).toBe(false);
+    expect((await fetch(`${lockedDevNoSecret.baseUrl}/api/runs`)).status).toBe(401);
+    expect((await fetch(`${lockedDevNoSecret.baseUrl}/api/vendors`)).status).toBe(401);
+    expect((await fetch(`${lockedDevNoSecret.baseUrl}/api/stats`)).status).toBe(401);
+    expect((await fetch(`${lockedDevNoSecret.baseUrl}/api/purchase-orders`)).status).toBe(401);
+    expect(
+      (await fetch(`${lockedDevNoSecret.baseUrl}/api/demo/reset`, { method: 'POST' })).status,
+    ).toBe(401);
+
+    // 2. Private mode enabled in production with distinct ADMIN_SECRET + ADMIN_RESET_SECRET:
+    //    site login unlocks business routes, yet /api/demo/reset still requires ADMIN_RESET_SECRET
+    const prodPrivateSeparate = await startTestApp({
+      NODE_ENV: 'production',
+      APP_ACCESS_PASSWORD_ENABLED: 'true',
+      DEMO_MODE: 'false',
+      ADMIN_SECRET: siteSecret,
+      ADMIN_RESET_SECRET: resetSecret,
+      GEMINI_API_KEY: geminiSecret,
+    });
+
+    expect((await fetch(`${prodPrivateSeparate.baseUrl}/api/vendors`)).status).toBe(401);
+    const privInitRes = await fetch(`${prodPrivateSeparate.baseUrl}/api/auth/session`);
+    const privInitBody = AuthSessionResponseSchema.parse(await privInitRes.json());
+    expect(privInitBody.locked).toBe(true);
+    expect(privInitBody.requires_secret).toBe(true);
+    expect(privInitBody.secret_configured).toBe(true);
+
+    const privInitCookies = privInitRes.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
+
+    const privLoginRes = await fetch(`${prodPrivateSeparate.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: privInitCookies,
+        'X-CSRF-Token': privInitBody.csrf_token ?? '',
+      },
+      body: JSON.stringify({ secret: siteSecret }),
+    });
+    expect(privLoginRes.status).toBe(200);
+    const privLoginBody = AuthSessionResponseSchema.parse(await privLoginRes.json());
+    const privAuthCookies = privLoginRes.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
+
+    expect(
+      (
+        await fetch(`${prodPrivateSeparate.baseUrl}/api/runs`, {
+          headers: { Cookie: privAuthCookies },
+        })
+      ).status,
+    ).toBe(200);
+
+    // Site session alone cannot trigger /api/demo/reset when separate ADMIN_RESET_SECRET is set
+    const resetWithSiteSessionOnly = await fetch(
+      `${prodPrivateSeparate.baseUrl}/api/demo/reset`,
+      {
+        method: 'POST',
+        headers: {
+          Cookie: privAuthCookies,
+          'X-CSRF-Token': privLoginBody.csrf_token ?? '',
+        },
+      },
+    );
+    expect(resetWithSiteSessionOnly.status).toBe(401);
+
+    const resetWithSiteBearerOnly = await fetch(
+      `${prodPrivateSeparate.baseUrl}/api/demo/reset`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${siteSecret}`,
+        },
+      },
+    );
+    expect(resetWithSiteBearerOnly.status).toBe(401);
+
+    // ADMIN_RESET_SECRET Bearer token must NOT unlock general application routes
+    expect(
+      (
+        await fetch(`${prodPrivateSeparate.baseUrl}/api/runs`, {
+          headers: { Authorization: `Bearer ${resetSecret}` },
+        })
+      ).status,
+    ).toBe(401);
+
+    const resetWithSeparateBearer = await fetch(
+      `${prodPrivateSeparate.baseUrl}/api/demo/reset`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resetSecret}`,
+        },
+      },
+    );
+    expect(resetWithSeparateBearer.status).toBe(200);
+
+    // 3. Recruitment demo mode in production (APP_ACCESS_PASSWORD_ENABLED=false, DEMO_MODE=false):
+    //    app is publicly accessible without login while ADMIN_RESET_SECRET remains enforced,
+    //    rate limits/CSRF/CSP stay active, and no secrets are leaked.
+    const recruitmentSrv = await startTestApp(
+      {
+        NODE_ENV: 'production',
+        APP_ACCESS_PASSWORD_ENABLED: 'false',
+        DEMO_MODE: 'false',
+        ADMIN_SECRET: siteSecret,
+        ADMIN_RESET_SECRET: resetSecret,
+        GEMINI_API_KEY: geminiSecret,
+      },
+      {
+        rateLimits: {
+          demoReset: { maxRequests: 3, windowMs: 60_000, nowMs: () => 100_000 },
+        },
+      },
+    );
+
+    const openSessionRes = await fetch(`${recruitmentSrv.baseUrl}/api/auth/session`);
+    expect(openSessionRes.status).toBe(200);
+    const openSessionRaw = await openSessionRes.text();
+    const openSession = AuthSessionResponseSchema.parse(JSON.parse(openSessionRaw));
+    expect(openSession).toEqual({
+      locked: false,
+      authenticated: true,
+      requires_secret: false,
+      secret_configured: false,
+      csrf_token: null,
+      session_expires_at: null,
+    });
+    expect(openSessionRaw).not.toContain(siteSecret);
+    expect(openSessionRaw).not.toContain(resetSecret);
+    expect(openSessionRaw).not.toContain(geminiSecret);
+
+    // Core app APIs open cleanly without auth
+    for (const route of [
+      '/api/health',
+      '/api/stats',
+      '/api/runs',
+      '/api/vendors',
+      '/api/purchase-orders',
+      '/api/samples',
+    ]) {
+      const res = await fetch(`${recruitmentSrv.baseUrl}${route}`);
+      expect(res.status, `Expected HTTP 200 on ${route}`).toBe(200);
+      const bodyText = await res.text();
+      expect(bodyText).not.toContain(siteSecret);
+      expect(bodyText).not.toContain(resetSecret);
+      expect(bodyText).not.toContain(geminiSecret);
+      expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+
+    // Even calling POST /api/auth/login directly in open mode must never mint a session cookie
+    const openLoginRes = await fetch(`${recruitmentSrv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: 'paypilot_csrf=testcsrf123',
+        'X-CSRF-Token': 'testcsrf123',
+      },
+      body: JSON.stringify({ secret: siteSecret }),
+    });
+    expect(openLoginRes.status).toBe(200);
+    expect(openLoginRes.headers.getSetCookie()).toEqual([]);
+
+    // CSRF/Origin protection remains active in open recruitment mode
+    const openCrossOrigin = await fetch(`${recruitmentSrv.baseUrl}/api/runs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example',
+      },
+      body: JSON.stringify({ sample: '1' }),
+    });
+    expect(openCrossOrigin.status).toBe(403);
+
+    // /api/demo/reset rejects missing auth, siteSecret as reset token, and stale cookies
+    const resetNoAuth = await fetch(`${recruitmentSrv.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+    });
+    expect(resetNoAuth.status).toBe(401);
+    expect(await resetNoAuth.text()).not.toContain(resetSecret);
+
+    const resetWrongBearer = await fetch(`${recruitmentSrv.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${siteSecret}` },
+    });
+    expect(resetWrongBearer.status).toBe(401);
+
+    const resetValidBearer = await fetch(`${recruitmentSrv.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resetSecret}` },
+    });
+    expect(resetValidBearer.status).toBe(200);
+
+    // Rate limiting remains active on /api/demo/reset in open mode (maxRequests=3 -> 4th returns 429)
+    const resetRateLimited = await fetch(`${recruitmentSrv.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resetSecret}` },
+    });
+    expect(resetRateLimited.status).toBe(429);
+
+    // 4. Even if DEMO_MODE=true and ADMIN_SECRET is unset in production recruitment mode,
+    //    ADMIN_RESET_SECRET remains independently enforced for /api/demo/reset.
+    const resetOnlyProd = await startTestApp({
+      NODE_ENV: 'production',
+      APP_ACCESS_PASSWORD_ENABLED: 'false',
+      DEMO_MODE: 'true',
+      ADMIN_SECRET: '',
+      ADMIN_RESET_SECRET: resetSecret,
+    });
+    expect((await fetch(`${resetOnlyProd.baseUrl}/api/vendors`)).status).toBe(200);
+    expect((await fetch(`${resetOnlyProd.baseUrl}/api/demo/reset`, { method: 'POST' })).status).toBe(
+      401,
+    );
+    expect(
+      (
+        await fetch(`${resetOnlyProd.baseUrl}/api/demo/reset`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${resetSecret}` },
+        })
+      ).status,
+    ).toBe(200);
+
+    // 5. Fallback behavior: if ADMIN_RESET_SECRET is unset, ADMIN_SECRET still protects /api/demo/reset
+    //    when APP_ACCESS_PASSWORD_ENABLED=false and DEMO_MODE=false.
+    const sharedSecretRecruitment = await startTestApp({
+      NODE_ENV: 'production',
+      APP_ACCESS_PASSWORD_ENABLED: 'false',
+      DEMO_MODE: 'false',
+      ADMIN_SECRET: siteSecret,
+      ADMIN_RESET_SECRET: '',
+    });
+    expect((await fetch(`${sharedSecretRecruitment.baseUrl}/api/vendors`)).status).toBe(200);
+    expect(
+      (await fetch(`${sharedSecretRecruitment.baseUrl}/api/demo/reset`, { method: 'POST' })).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(`${sharedSecretRecruitment.baseUrl}/api/demo/reset`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${siteSecret}` },
+        })
+      ).status,
+    ).toBe(200);
+
+    // 6. Fail-closed reset when both DEMO_MODE=false and both secrets are unset in open recruitment mode
+    const noResetSecretProd = await startTestApp({
+      NODE_ENV: 'production',
+      APP_ACCESS_PASSWORD_ENABLED: 'false',
+      DEMO_MODE: 'false',
+      ADMIN_SECRET: '',
+      ADMIN_RESET_SECRET: '',
+    });
+    expect((await fetch(`${noResetSecretProd.baseUrl}/api/vendors`)).status).toBe(200);
+    const forbiddenResetRes = await fetch(`${noResetSecretProd.baseUrl}/api/demo/reset`, {
+      method: 'POST',
+    });
+    expect(forbiddenResetRes.status).toBe(403);
+    expect(ApiErrorSchema.parse(await forbiddenResetRes.json()).error.code).toBe('RESET_FORBIDDEN');
+
+    // 7. Server startup logs never emit secret values, and client/src never reads env/storage secrets
+    const bootDir = mkdtempSync(path.join(tmpdir(), 'paypilot-boot-'));
+    tempDirs.push(bootDir);
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    let bootedDbClose: (() => void) | null = null;
+    try {
+      const booted = bootstrapServer({
+        rawEnv: {
+          NODE_ENV: 'production',
+          APP_ACCESS_PASSWORD_ENABLED: 'false',
+          DEMO_MODE: 'false',
+          DATABASE_PATH: path.join(bootDir, 'app.db'),
+          UPLOAD_DIR: path.join(bootDir, 'uploads'),
+          ADMIN_SECRET: siteSecret,
+          ADMIN_RESET_SECRET: resetSecret,
+          GEMINI_API_KEY: geminiSecret,
+        },
+      });
+      bootedDbClose = () => booted.db.close();
+      const loggedText = infoSpy.mock.calls.flat().map(String).join('\n');
+      expect(loggedText).toContain('sitePasswordEnabled=false');
+      expect(loggedText).not.toContain(siteSecret);
+      expect(loggedText).not.toContain(resetSecret);
+      expect(loggedText).not.toContain(geminiSecret);
+    } finally {
+      infoSpy.mockRestore();
+      bootedDbClose?.();
+    }
+
+    const collectFiles = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          out.push(...collectFiles(full));
+        } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+    const clientSrcFiles = collectFiles(path.join(REPO_ROOT, 'client', 'src'));
+    expect(clientSrcFiles.length).toBeGreaterThan(5);
+    for (const filePath of clientSrcFiles) {
+      const content = readFileSync(filePath, 'utf8');
+      expect(content, `Forbidden client env/storage usage in ${filePath}`).not.toMatch(
+        /import\.meta\.env|process\.env|localStorage|sessionStorage/,
+      );
+      expect(content).not.toMatch(/ADMIN_RESET_SECRET|GEMINI_API_KEY/);
+    }
   });
 });

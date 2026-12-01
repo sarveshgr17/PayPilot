@@ -3,12 +3,14 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { CLIENT_DIST_DIR, type AppEnv } from './config/env.js';
 import type { SqliteDb } from './db/connection.js';
+import { AdminSessionStore, createSiteAuthMiddleware } from './middleware/auth.js';
 import type { RateLimitRuleOptions } from './middleware/rate-limit.js';
 import type { PipelineEventBus } from './pipeline/event-bus.js';
 import type { PipelineQueue } from './pipeline/queue.js';
 import type { GeminiRetryDelayOptions, GeminiTextClient } from './services/gemini-client.js';
 import type { BoundedPoExtractionCache } from './services/po-extraction.js';
 import { sendApiError } from './routes/api-error.js';
+import { createAuthRouter } from './routes/auth.js';
 import { createDemoRouter } from './routes/demo.js';
 import { createHealthRouter } from './routes/health.js';
 import { createReferenceRouter } from './routes/reference.js';
@@ -27,11 +29,13 @@ export interface CreateAppOptions {
   clientDistDir?: string;
   smokeSseOptions?: SmokeSseOptions;
   sseHeartbeatIntervalMs?: number;
+  sessionStore?: AdminSessionStore;
   poExtractionGeminiClient?: GeminiTextClient;
   poExtractionCache?: BoundedPoExtractionCache;
   poExtractionTimeoutMs?: number;
   poExtractionRetry?: GeminiRetryDelayOptions;
   rateLimits?: {
+    authLogin?: RateLimitRuleOptions;
     createRun?: RateLimitRuleOptions;
     demoReset?: RateLimitRuleOptions;
     createVendor?: RateLimitRuleOptions;
@@ -131,8 +135,23 @@ export function createApp(
 
   app.use(express.json({ limit: '1mb' }));
 
+  const sessionStore = options.sessionStore ?? new AdminSessionStore();
+
+  // Health & Auth endpoints stay reachable while locked; all business routes enforce site lock + CSRF below.
   app.use('/api', createHealthRouter(db, env));
-  app.use('/api', createSmokeSseRouter(options.smokeSseOptions));
+  app.use(
+    '/api',
+    createAuthRouter({
+      env,
+      sessionStore,
+      loginRateLimit: options.rateLimits?.authLogin,
+    }),
+  );
+  app.use('/api', createSiteAuthMiddleware({ env, sessionStore }));
+
+  if (env.nodeEnv !== 'production') {
+    app.use('/api', createSmokeSseRouter(options.smokeSseOptions));
+  }
   app.use(
     '/api',
     createRunsRouter({

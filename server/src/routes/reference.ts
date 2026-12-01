@@ -58,8 +58,8 @@ export function createReferenceRouter(options: ReferenceRouterOptions): Router {
   const testInvoicesDir = options.testInvoicesDir ?? DEFAULT_TEST_INVOICES_DIR;
   const geminiEnv = options.env ?? {
     geminiApiKey: undefined,
-    geminiModel: 'gemini-3.8-flash',
-    geminiFallbackModel: 'gemini-3.8-flash',
+    geminiModel: 'gemini-3.5-flash-lite',
+    geminiFallbackModel: 'gemini-3.1-flash-lite',
   };
   const poExtractionCache = options.poExtractionCache ?? new BoundedPoExtractionCache();
   const router = Router();

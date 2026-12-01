@@ -9,6 +9,7 @@ import { ensureDirectoryExists, openDatabase, type SqliteDb } from './db/connect
 import { verifyDatabaseStartup, type StartupVerificationResult } from './db/health.js';
 import { runMigrations } from './db/migrations.js';
 import { seedHistoryRunsIfEmpty, seedReferenceData } from './db/seed.js';
+import { isSiteLockEnabled } from './middleware/auth.js';
 import { PipelineEventBus } from './pipeline/event-bus.js';
 import { PipelineQueue } from './pipeline/queue.js';
 import { recoverInterruptedRuns, type RecoverySummary } from './pipeline/recovery.js';
@@ -53,7 +54,7 @@ export function bootstrapServer(options: StartServerOptions = {}): BootstrappedS
   const env = loadEnv(options.rawEnv);
 
   console.info(
-    `[paypilot] Starting server (env=${env.nodeEnv}, primaryModel=${env.geminiModel}, fallbackModel=${env.geminiFallbackModel}, demoMode=${String(env.demoMode)})`,
+    `[paypilot] Starting server (env=${env.nodeEnv}, primaryModel=${env.geminiModel}, fallbackModel=${env.geminiFallbackModel}, demoMode=${String(env.demoMode)}, sitePasswordEnabled=${String(isSiteLockEnabled(env))})`,
   );
 
   ensureDirectoryExists(env.uploadDir);
