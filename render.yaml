@@ -3,36 +3,55 @@ services:
     name: paypilot
     runtime: node
     plan: starter
+
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm run start
     healthCheckPath: /api/health
+
     disk:
       name: paypilot-data
       mountPath: /var/data
       sizeGB: 1
+
     envVars:
       - key: NODE_VERSION
         value: "24"
+
       - key: NODE_ENV
         value: production
+
       - key: DATABASE_PATH
         value: /var/data/app.db
+
       - key: UPLOAD_DIR
         value: /var/data/uploads
+
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+
       - key: GEMINI_FALLBACK_MODEL
         value: gemini-3.1-flash-lite
-      # Set APP_ACCESS_PASSWORD_ENABLED="false" in Render for public recruitment demo access
-      # while keeping DEMO_MODE="false" and POST /api/demo/reset admin-protected.
+
+      # Public recruitment demo access
       - key: APP_ACCESS_PASSWORD_ENABLED
-        value: "true"
+        value: "false"
+
+      # Keep administrator reset protected
       - key: DEMO_MODE
         value: "false"
+
+      - key: ALLOW_UNSAFE_PRODUCTION_DEMO_MODE
+        value: "false"
+
+      # Render reverse proxy support
       - key: TRUST_PROXY
         value: "1"
+
+      # Gemini API key
       - key: GEMINI_API_KEY
         sync: false
-      # Site access secret (and fallback reset secret unless ADMIN_RESET_SECRET is set separately).
+
+      # Administrator secret (protects demo reset and unlocks website when password gate is enabled)
       - key: ADMIN_SECRET
         sync: false
+

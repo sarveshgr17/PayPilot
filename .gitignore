@@ -14,3 +14,6 @@ server/data/*.db-wal
 server/data/*.db-shm
 server/data/*.db-journal
 server/data/uploads/
+
+# Generated Repomix/code-review output
+repomix-output*

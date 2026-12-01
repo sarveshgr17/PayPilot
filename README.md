@@ -1,4 +1,3 @@
-
 # PayPilot
 
 **AI-assisted Accounts Payable invoice processing, with deterministic business decisions.**
@@ -154,21 +153,21 @@ The Vite development server proxies `/api` requests to the backend.
 
 The server validates environment variables through `EnvSchema` in `server/src/config/env.ts`.
 
-| Variable                | Required                             | Default                              | Description                                                                                                           |
-| ----------------------- | ------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`              | No                                   | `development`                        | Runtime environment: `development`, `production`, or `test`.                                                          |
-| `PORT`                  | No                                   | `3001`                               | HTTP listen port (`1–65535`).                                                                                         |
-| `DATABASE_PATH`         | No                                   | `./server/data/app.db`               | SQLite path resolved from the repository root; `:memory:` is supported.                                               |
-| `UPLOAD_DIR`            | No                                   | `./server/data/uploads`              | Directory used for multipart PDF uploads.                                                                             |
-| `GEMINI_API_KEY`        | For uncached live extraction         | —                                    | Google Gemini API key for live invoice and PO PDF extraction (cache hits may avoid a live call). Never commit `.env` or real keys. |
-| `GEMINI_MODEL`          | No                                   | `gemini-3.5-flash-lite`              | Primary Gemini model for extraction and explanation.                                                                  |
-| `GEMINI_FALLBACK_MODEL` | No                                   | `gemini-3.1-flash-lite`              | Fallback model for retryable primary-model failures. If identical to the primary model, a delayed retry is performed. |
-| `APP_ACCESS_PASSWORD_ENABLED` | No                              | Unset (prod fail-closed)             | Controls website login protection (`"true"` locks the app behind `ADMIN_SECRET`; `"false"` opens the UI/API for public/recruitment demo without disabling `POST /api/demo/reset` auth). |
-| `DEMO_MODE`             | No                                   | `false` (`.env.example` sets `true`) | When `true` in non-production (and no `ADMIN_RESET_SECRET` is set), allows unauthenticated `POST /api/demo/reset`. Ignored in `production` unless `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE=true`. |
-| `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE` | No                       | `false`                              | Explicit non-recommended opt-in for unauthenticated demo resets in `NODE_ENV=production` (when `ADMIN_RESET_SECRET` is unset). |
-| `ADMIN_SECRET`          | Required when site lock is enabled   | —                                    | Shared secret used to unlock PayPilot when site login is active (`POST /api/auth/login` `HttpOnly` session cookie or `Authorization: Bearer`) and fallback secret for `POST /api/demo/reset`. |
-| `ADMIN_RESET_SECRET`    | Recommended in production            | —                                    | Independent administrator secret protecting `POST /api/demo/reset` (`Authorization: Bearer`). Enforced in production even when `APP_ACCESS_PASSWORD_ENABLED=false`; falls back to `ADMIN_SECRET` if unset. |
-| `TRUST_PROXY`           | When behind a reverse proxy          | `false`                              | Express `trust proxy` setting (`false`, `true`, hop count e.g. `1`, or subnet) for rate-limiting real client IPs behind a proxy. |
+| Variable                            | Required                           | Default                              | Description                                                                                                                                                                                                |
+| ----------------------------------- | ---------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                          | No                                 | `development`                        | Runtime environment: `development`, `production`, or `test`.                                                                                                                                               |
+| `PORT`                              | No                                 | `3001`                               | HTTP listen port (`1–65535`).                                                                                                                                                                              |
+| `DATABASE_PATH`                     | No                                 | `./server/data/app.db`               | SQLite path resolved from the repository root; `:memory:` is supported.                                                                                                                                    |
+| `UPLOAD_DIR`                        | No                                 | `./server/data/uploads`              | Directory used for multipart PDF uploads.                                                                                                                                                                  |
+| `GEMINI_API_KEY`                    | For uncached live extraction       | —                                    | Google Gemini API key for live invoice and PO PDF extraction (cache hits may avoid a live call). Never commit `.env` or real keys.                                                                         |
+| `GEMINI_MODEL`                      | No                                 | `gemini-3.5-flash-lite`              | Primary Gemini model for extraction and explanation.                                                                                                                                                       |
+| `GEMINI_FALLBACK_MODEL`             | No                                 | `gemini-3.1-flash-lite`              | Fallback model for retryable primary-model failures. If identical to the primary model, a delayed retry is performed.                                                                                      |
+| `APP_ACCESS_PASSWORD_ENABLED`       | No                                 | Unset (prod fail-closed)             | Controls website login protection (`"true"` locks the app behind `ADMIN_SECRET`; `"false"` opens the UI/API for public/recruitment demo without disabling `POST /api/demo/reset` auth).                    |
+| `DEMO_MODE`                         | No                                 | `false` (`.env.example` sets `true`) | When `true` in non-production (and no `ADMIN_RESET_SECRET` is set), allows unauthenticated `POST /api/demo/reset`. Ignored in `production` unless `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE=true`.                |
+| `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE` | No                                 | `false`                              | Explicit non-recommended opt-in for unauthenticated demo resets in `NODE_ENV=production` (when `ADMIN_RESET_SECRET` is unset).                                                                             |
+| `ADMIN_SECRET`                      | Required when site lock is enabled | —                                    | Shared secret used to unlock PayPilot when site login is active (`POST /api/auth/login` `HttpOnly` session cookie or `Authorization: Bearer`) and fallback secret for `POST /api/demo/reset`.              |
+| `ADMIN_RESET_SECRET`                | Recommended in production          | —                                    | Independent administrator secret protecting `POST /api/demo/reset` (`Authorization: Bearer`). Enforced in production even when `APP_ACCESS_PASSWORD_ENABLED=false`; falls back to `ADMIN_SECRET` if unset. |
+| `TRUST_PROXY`                       | When behind a reverse proxy        | `false`                              | Express `trust proxy` setting (`false`, `true`, hop count e.g. `1`, or subnet) for rate-limiting real client IPs behind a proxy.                                                                           |
 
 **Node.js version:** `NODE_VERSION` is not an application environment variable. Node 24 is configured through `.nvmrc`, the `engines` field in `package.json`, and `NODE_VERSION: "24"` in `render.yaml`.
 
@@ -178,19 +177,19 @@ For production, set `NODE_ENV=production`, keep `DEMO_MODE=false`, store secrets
 
 Run commands from the repository root.
 
-| Command                     | Description                                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `npm ci`                    | Installs dependencies from the committed lockfile.                                                                  |
-| `npm run dev`               | Starts shared-package watch mode, the backend, and Vite.                                                            |
-| `npm run build`             | Builds the shared package, server, and production client bundle.                                                    |
-| `npm run start`             | Starts the compiled server, serving the API and built client. Run the build first.                                  |
-| `npm run check`             | Runs typecheck, lint, the Vitest suite, and build sequentially.                                                     |
-| `npm run test`              | Runs the full Vitest suite across workspaces and generator tests.                                                   |
-| `npm run typecheck`         | Builds the shared package and performs strict TypeScript checks.                                                    |
-| `npm run lint`              | Runs ESLint against configured source and development-script paths.                                                 |
-| `npm run generate-invoices`   | Regenerates the deterministic V1 PDF pack; avoid running casually if committed fixtures must remain unchanged.   |
-| `npm run generate-v11-pack`   | Generates the isolated V1.1 synthetic PO/invoice test pack in `server/test-invoices/v1_1/`.                      |
-| `npm run check-po-extraction` | Runs live Gemini PO extraction verification against `v1_1_ground_truth.json` (requires `GEMINI_API_KEY`).       |
+| Command                       | Description                                                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `npm ci`                      | Installs dependencies from the committed lockfile.                                                             |
+| `npm run dev`                 | Starts shared-package watch mode, the backend, and Vite.                                                       |
+| `npm run build`               | Builds the shared package, server, and production client bundle.                                               |
+| `npm run start`               | Starts the compiled server, serving the API and built client. Run the build first.                             |
+| `npm run check`               | Runs typecheck, lint, the Vitest suite, and build sequentially.                                                |
+| `npm run test`                | Runs the full Vitest suite across workspaces and generator tests.                                              |
+| `npm run typecheck`           | Builds the shared package and performs strict TypeScript checks.                                               |
+| `npm run lint`                | Runs ESLint against configured source and development-script paths.                                            |
+| `npm run generate-invoices`   | Regenerates the deterministic V1 PDF pack; avoid running casually if committed fixtures must remain unchanged. |
+| `npm run generate-v11-pack`   | Generates the isolated V1.1 synthetic PO/invoice test pack in `server/test-invoices/v1_1/`.                    |
+| `npm run check-po-extraction` | Runs live Gemini PO extraction verification against `v1_1_ground_truth.json` (requires `GEMINI_API_KEY`).      |
 
 ### Local production build
 
@@ -205,24 +204,24 @@ By default, the production server listens at `http://127.0.0.1:3001` and serves 
 
 API errors use the shared shape `{ "error": { "code", "message", "details?" } }`. The implemented endpoint groups are:
 
-| Method | Path                       | Purpose                                                                    |
-| ------ | -------------------------- | -------------------------------------------------------------------------- |
-| `GET`  | `/api/health`              | Checks SQLite availability and reports active/fallback Gemini model names. |
-| `GET`  | `/api/smoke/sse`           | Diagnostic SSE stream.                                                     |
-| `POST` | `/api/runs`                | Enqueues a multipart PDF upload or bundled sample request.                 |
-| `GET`  | `/api/runs`                | Returns paginated run history with supported filters.                      |
-| `GET`  | `/api/runs/:id`            | Returns run details and persisted stage results.                           |
-| `GET`  | `/api/runs/:id/events`     | Replays persisted events and streams live pipeline events.                 |
-| `GET`  | `/api/runs/:id/file`       | Serves the associated verified PDF from an allowed file location.          |
-| `GET`  | `/api/stats`               | Returns run totals and completed-run decision counts.                      |
-| `GET`  | `/api/vendors`             | Lists registered vendors.                                                  |
-| `POST` | `/api/vendors`             | Validates, checks conflicts/lookalikes, and creates a vendor.              |
-| `GET`  | `/api/purchase-orders`     | Lists POs with billed amounts and remaining balances.                      |
-| `GET`  | `/api/purchase-orders/:id` | Returns one PO and its balance details.                                    |
-| `POST` | `/api/purchase-orders/extract` | Extracts printed fields from a PO PDF in memory for review.            |
-| `POST` | `/api/purchase-orders`     | Validates reviewed PO data, checks discrepancies, and saves the PO.        |
-| `GET`  | `/api/samples`             | Lists bundled invoice scenarios.                                           |
-| `POST` | `/api/demo/reset`          | Resets runs, user-created POs/vendors, uploads, and default settings.      |
+| Method | Path                           | Purpose                                                                    |
+| ------ | ------------------------------ | -------------------------------------------------------------------------- |
+| `GET`  | `/api/health`                  | Checks SQLite availability and reports active/fallback Gemini model names. |
+| `GET`  | `/api/smoke/sse`               | Diagnostic SSE stream.                                                     |
+| `POST` | `/api/runs`                    | Enqueues a multipart PDF upload or bundled sample request.                 |
+| `GET`  | `/api/runs`                    | Returns paginated run history with supported filters.                      |
+| `GET`  | `/api/runs/:id`                | Returns run details and persisted stage results.                           |
+| `GET`  | `/api/runs/:id/events`         | Replays persisted events and streams live pipeline events.                 |
+| `GET`  | `/api/runs/:id/file`           | Serves the associated verified PDF from an allowed file location.          |
+| `GET`  | `/api/stats`                   | Returns run totals and completed-run decision counts.                      |
+| `GET`  | `/api/vendors`                 | Lists registered vendors.                                                  |
+| `POST` | `/api/vendors`                 | Validates, checks conflicts/lookalikes, and creates a vendor.              |
+| `GET`  | `/api/purchase-orders`         | Lists POs with billed amounts and remaining balances.                      |
+| `GET`  | `/api/purchase-orders/:id`     | Returns one PO and its balance details.                                    |
+| `POST` | `/api/purchase-orders/extract` | Extracts printed fields from a PO PDF in memory for review.                |
+| `POST` | `/api/purchase-orders`         | Validates reviewed PO data, checks discrepancies, and saves the PO.        |
+| `GET`  | `/api/samples`                 | Lists bundled invoice scenarios.                                           |
+| `POST` | `/api/demo/reset`              | Resets runs, user-created POs/vendors, uploads, and default settings.      |
 
 Invoice submission, vendor/PO onboarding, and demo reset are rate-limited per socket IP. Oversized uploads return `413`; invalid PDF extension or MIME type returns `400`. See [docs/api.md](./docs/api.md) for filtering parameters, response details, upload errors, rate limits, and reset authentication.
 
@@ -348,4 +347,3 @@ PayPilot/
 ## Project status
 
 PayPilot has an implemented invoice-processing workflow, a React workbench, bundled demo scenarios, and an automated verification suite. The repository also includes a deployment configuration. Demo readiness and production readiness are different milestones: validate the end-to-end workflow against the target Gemini project and confirm persistence, recovery, security controls, and operations in the hosting environment before onboarding real users or invoices.
-
