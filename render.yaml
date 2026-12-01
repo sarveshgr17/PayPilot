@@ -2,16 +2,11 @@ services:
   - type: web
     name: paypilot
     runtime: node
-    plan: starter
+    plan: free
 
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm run start
     healthCheckPath: /api/health
-
-    disk:
-      name: paypilot-data
-      mountPath: /var/data
-      sizeGB: 1
 
     envVars:
       - key: NODE_VERSION
@@ -21,10 +16,10 @@ services:
         value: production
 
       - key: DATABASE_PATH
-        value: /var/data/app.db
+        value: /tmp/paypilot.db
 
       - key: UPLOAD_DIR
-        value: /var/data/uploads
+        value: /tmp/paypilot-uploads
 
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
@@ -51,7 +46,10 @@ services:
       - key: GEMINI_API_KEY
         sync: false
 
-      # Administrator secret (protects demo reset and unlocks website when password gate is enabled)
-      - key: ADMIN_SECRET
+      # Dedicated administrator reset secret
+      - key: ADMIN_RESET_SECRET
         sync: false
 
+      # Optional secret for future website password protection
+      - key: ADMIN_SECRET
+        sync: false
