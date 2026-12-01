@@ -8,8 +8,10 @@ import {
   type ParsedRunDetail,
 } from './api';
 import {
+  applySseEventToRunDetail,
   applySseEventToState,
   createInitialLiveStreamState,
+  extractPoIdFromSseEvent,
   mergeStageLogsIntoLiveState,
   parseRawSseEventData,
   type LiveStreamState,
@@ -22,6 +24,7 @@ export interface UseRunStreamResult {
   streamState: LiveStreamState;
   connectionState: StreamConnectionState;
   loading: boolean;
+  clearedByReset: boolean;
   error: { code?: string; message: string } | null;
   retryLoad: () => void;
   reconnectStream: () => void;
@@ -36,10 +39,15 @@ export function useRunStream(runId: string, resetNonce: number): UseRunStreamRes
   const [connectionState, setConnectionState] = useState<StreamConnectionState>('idle');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
+  const [resetClearedRun, setResetClearedRun] = useState<{
+    runId: string;
+    resetNonce: number;
+  } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [streamAttemptNonce, setStreamAttemptNonce] = useState(0);
 
   const sourceRef = useRef<EventSource | null>(null);
+  const loadedRunIdRef = useRef<string | null>(null);
 
   // Hydrate full detail whenever runId, resetNonce, or reloadNonce changes
   useEffect(() => {
@@ -49,8 +57,10 @@ export function useRunStream(runId: string, resetNonce: number): UseRunStreamRes
     fetchRunDetail(runId, controller.signal)
       .then((parsed) => {
         if (!active) return;
+        loadedRunIdRef.current = runId;
+        setResetClearedRun(null);
         setDetail(parsed);
-        setStreamState(createInitialLiveStreamState(parsed.raw.stage_logs));
+        setStreamState((prev) => mergeStageLogsIntoLiveState(prev, parsed.raw.stage_logs));
         setError(null);
         setLoading(false);
 
@@ -74,6 +84,21 @@ export function useRunStream(runId: string, resetNonce: number): UseRunStreamRes
       })
       .catch((err: unknown) => {
         if (!active || (err instanceof Error && err.name === 'AbortError')) return;
+        if (
+          err instanceof ApiClientError &&
+          err.code === 'RUN_NOT_FOUND' &&
+          resetNonce > 0 &&
+          loadedRunIdRef.current === runId
+        ) {
+          loadedRunIdRef.current = null;
+          setDetail(null);
+          setLivePoBalance(null);
+          setConnectionState('closed');
+          setError(null);
+          setResetClearedRun({ runId, resetNonce });
+          setLoading(false);
+          return;
+        }
         if (err instanceof ApiClientError) {
           setError({ code: err.code, message: err.message });
         } else {
@@ -136,25 +161,22 @@ export function useRunStream(runId: string, resetNonce: number): UseRunStreamRes
       try {
         const event = parseRawSseEventData(rawData);
         setStreamState((prev) => applySseEventToState(prev, event).nextState);
+        setDetail((prev) => (prev ? applySseEventToRunDetail(prev, event) : prev));
+
+        const discoveredPoId = extractPoIdFromSseEvent(event);
+        if (discoveredPoId) {
+          fetchPurchaseOrderById(discoveredPoId, controller.signal)
+            .then((po) => {
+              if (active) setLivePoBalance(po);
+            })
+            .catch(() => undefined);
+        }
 
         if (event.type === 'run_completed' || event.type === 'run_failed') {
           source.close();
           setConnectionState('closed');
-          refreshDetailSnapshot();
-          return;
-        }
-
-        if (
-          event.type === 'stage_completed' &&
-          (event.stage === 'extraction' ||
-            event.stage === 'normalisation' ||
-            event.stage === 'vendor_check' ||
-            event.stage === 'po_match' ||
-            event.stage === 'rules' ||
-            event.stage === 'decision' ||
-            event.stage === 'explanation')
-        ) {
-          refreshDetailSnapshot();
+          // Perform one authoritative hydration once terminal run state is persisted.
+          setReloadNonce((n) => n + 1);
         }
       } catch {
         // Ignore unparseable SSE event frames
@@ -215,12 +237,18 @@ export function useRunStream(runId: string, resetNonce: number): UseRunStreamRes
     setStreamAttemptNonce((n) => n + 1);
   }, []);
 
+  const clearedByReset =
+    resetClearedRun !== null &&
+    resetClearedRun.runId === runId &&
+    resetClearedRun.resetNonce === resetNonce;
+
   return {
     detail,
     livePoBalance,
     streamState,
     connectionState,
     loading,
+    clearedByReset,
     error,
     retryLoad,
     reconnectStream,

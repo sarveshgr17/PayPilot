@@ -1,0 +1,34 @@
+PayPilot V1.1 Baseline (Task 0)
+Recorded: 2026-11-30T17:43:20+05:30
+
+Git State
+---------
+Branch: main
+HEAD: 85a83c3b4dd6bcadefae290960fa6e54474f0423
+Working tree status (prior to creating v1.1-baseline.txt):
+  Dirty — uncommitted modifications present:
+  - M server/src/db/vendors.repo.ts
+  - M spec.md
+
+Check Command (`npm run check`)
+-----------------------------
+Result: PASS (exit code 0)
+- Typecheck (`shared`, `server`, `client`): passed
+- Lint (`eslint shared/src server/src server/scripts client/src scripts/dev.mjs`): passed
+- Tests (`vitest run`): 10 test files passed (10), 74 tests passed (74)
+- Production build (`shared`, `server`, `client` vite build): passed
+
+Test Invoices SHA-256 Checksums
+-------------------------------
+c71897c1e881a273355a7bf93a53d247d34bfbb8ede0cb6e89e19e022e266f2d  server/test-invoices/scenario-1.pdf
+a9782c91910300e9343093eba1aed39f055943176c5552dc0b35401d329def51  server/test-invoices/scenario-2.pdf
+b428ae75dd78cf91b8e885391a78f9b651bb84fbd37e0ac0ac21f78ec337a1b1  server/test-invoices/scenario-3.pdf
+e086624dbfc35ae29760844e603dc931377ea90d20b167bd745f3d278a1688c7  server/test-invoices/scenario-4a.pdf
+7324a19e6cfab45d0b644635bd0a13cd2956857f25d3296061d599bff219bc17  server/test-invoices/scenario-4b.pdf
+08b39c75a30577a063be4c5aaf7b46aa4c118835170d1aa028936af9d297dae1  server/test-invoices/scenario-4c.pdf
+24d3da2843c073d4f7d8495e99141ca805f311f55bf581c9c5449a34aa9bd01f  server/test-invoices/scenario-5.pdf
+6d4ad2381783cabe0ddd878c2cd3ca385d9caea24987e2cc927852d27668c134  server/test-invoices/scenario-6.pdf
+4f2427ec93444cac73443d9a6251d02e6f2c8f9afab3076e3e3602515ef1690c  server/test-invoices/scenario-7.pdf
+6cb9c4c83550a2b820e9154290fbdaf695d041bb76c334635f9522bb874c4c79  server/test-invoices/scenario-8.pdf
+813af1179257a5d6b02a00d9ee856785c2bdaaef0892e94ff70e51a8e9706ed6  server/test-invoices/scenarios.json
+e7ab7da4762bc037fe1e7ac51b585cd77f57462704188de0a4459733dc8ef343  server/test-invoices/ground_truth.json

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type {
   PurchaseOrderWithBalance,
   RunRecord,
@@ -17,12 +17,12 @@ import {
   buildVendorLookup,
   formatCents,
   formatDateShort,
-  formatTimestamp,
   resolveRunVendorDisplay,
   summarizeOpenPoExposure,
 } from '../lib/format';
-import { DecisionBadge, RunStatusBadge } from '../components/common/DecisionBadge';
+import { DecisionBadge } from '../components/common/DecisionBadge';
 import { MoneyText } from '../components/common/MoneyText';
+import { PageHeader } from '../components/common/PageHeader';
 import {
   EmptyState,
   ErrorBanner,
@@ -36,15 +36,44 @@ interface DashboardData {
   vendorsById: Map<string, Vendor>;
 }
 
+interface DashboardDynamicData {
+  stats: RunStats;
+  recentRuns: RunRecord[];
+  purchaseOrders: PurchaseOrderWithBalance[];
+}
+
 interface DashboardPageProps {
   resetNonce: number;
 }
 
 export function DashboardPage({ resetNonce }: DashboardPageProps) {
-  const [data, setData] = useState<DashboardData | null>(null);
+  const navigate = useNavigate();
+  const [dynamicData, setDynamicData] = useState<DashboardDynamicData | null>(null);
+  const [vendorsById, setVendorsById] = useState<Map<string, Vendor>>(() => new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
-  const [reloadNonce, setReloadNonce] = useState(0);
+  const [manualReloadNonce, setManualReloadNonce] = useState(0);
+  const [pollNonce, setPollNonce] = useState(0);
+
+  // Load vendor lookup only on mount, explicit retry, or demo reset (not on 2.5s active-run polls).
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    fetchVendors(controller.signal)
+      .then((vendorsRes) => {
+        if (!active) return;
+        setVendorsById(buildVendorLookup(vendorsRes.items));
+      })
+      .catch(() => {
+        // Primary connectivity errors are surfaced by the stats/runs/PO requests below.
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [resetNonce, manualReloadNonce]);
 
   useEffect(() => {
     let active = true;
@@ -54,15 +83,13 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
       fetchStats(controller.signal),
       fetchRunsList({ page: 1, pageSize: 8 }, controller.signal),
       fetchPurchaseOrders(controller.signal),
-      fetchVendors(controller.signal),
     ])
-      .then(([stats, runsRes, posRes, vendorsRes]) => {
+      .then(([stats, runsRes, posRes]) => {
         if (!active) return;
-        setData({
+        setDynamicData({
           stats,
           recentRuns: runsRes.items,
           purchaseOrders: posRes.items,
-          vendorsById: buildVendorLookup(vendorsRes.items),
         });
         setError(null);
         setLoading(false);
@@ -83,18 +110,22 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
       active = false;
       controller.abort();
     };
-  }, [resetNonce, reloadNonce]);
+  }, [resetNonce, manualReloadNonce, pollNonce]);
+
+  const data: DashboardData | null = dynamicData
+    ? { ...dynamicData, vendorsById }
+    : null;
 
   const hasActiveRuns = Boolean(
-    data &&
-      (data.stats.active_runs > 0 ||
-        data.recentRuns.some((run) => run.status === 'queued' || run.status === 'running')),
+    dynamicData &&
+      (dynamicData.stats.active_runs > 0 ||
+        dynamicData.recentRuns.some((run) => run.status === 'queued' || run.status === 'running')),
   );
 
   useEffect(() => {
     if (!hasActiveRuns) return;
     const timer = setInterval(() => {
-      setReloadNonce((n) => n + 1);
+      setPollNonce((n) => n + 1);
     }, 2500);
     return () => {
       clearInterval(timer);
@@ -104,7 +135,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
   const handleRetry = () => {
     setLoading(true);
     setError(null);
-    setReloadNonce((n) => n + 1);
+    setManualReloadNonce((n) => n + 1);
   };
 
   const stats = data?.stats;
@@ -117,33 +148,28 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Dashboard
-          </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Invoice outcomes and open PO balances
-          </p>
-        </div>
-
-        {data ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/runs"
-              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
-            >
-              View history
-            </Link>
-            <Link
-              to="/upload"
-              className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
-            >
-              Process invoice
-            </Link>
-          </div>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Dashboard"
+        description="Invoice outcomes and open PO balances"
+        actions={
+          data ? (
+            <>
+              <Link
+                to="/runs"
+                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+              >
+                View history
+              </Link>
+              <Link
+                to="/upload"
+                className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+              >
+                Process invoice
+              </Link>
+            </>
+          ) : undefined
+        }
+      />
 
       {loading && !data ? (
         <LoadingPanel message="Loading dashboard…" />
@@ -174,19 +200,20 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
             {String(stats!.total_runs)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
-            {String(stats!.completed_runs)} completed · {String(stats!.active_runs)} active ·{' '}
-            {String(stats!.failed_runs)} failed
+            {stats!.active_runs > 0
+              ? `${String(stats!.completed_runs)} completed · ${String(stats!.active_runs)} in progress`
+              : `${String(stats!.completed_runs)} completed`}
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Approved invoices</p>
+          <p className="text-xs font-medium text-slate-500">Approved</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-emerald-700">
             {String(stats!.by_decision.Approve)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
             {stats!.completed_runs > 0
-              ? `${String(Math.round((stats!.by_decision.Approve / stats!.completed_runs) * 100))}% of completed invoices`
+              ? `${String(Math.round((stats!.by_decision.Approve / stats!.completed_runs) * 100))}% of completed`
               : 'No completed invoices yet'}
           </p>
         </div>
@@ -197,23 +224,26 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
             {String(attentionCount)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
-            {String(stats!.by_decision['Flag for review'])} Flag for review ·{' '}
-            {String(stats!.by_decision['Request info'])} Request info
+            {attentionCount > 0
+              ? `${String(stats!.by_decision['Flag for review'])} flagged · ${String(stats!.by_decision['Request info'])} awaiting info`
+              : 'No pending exceptions'}
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Rejected invoices</p>
+          <p className="text-xs font-medium text-slate-500">Rejected</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-rose-700">
             {String(stats!.by_decision.Reject)}
           </p>
           <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
-            {String(stats!.failed_runs)} failed to process
+            {stats!.failed_runs > 0
+              ? `${String(stats!.failed_runs)} failed to read`
+              : 'Blocked or policy violations'}
           </p>
         </div>
       </div>
 
-      {/* Processing breakdown + Open PO ledger exposure */}
+      {/* Recent invoices + Open PO balances */}
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="rounded-lg border border-slate-200 bg-white lg:col-span-2">
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
@@ -222,7 +252,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
               to="/runs"
               className="text-xs font-medium text-indigo-700 hover:text-indigo-900"
             >
-              All invoices →
+              View all →
             </Link>
           </div>
 
@@ -246,17 +276,25 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    <th scope="col" className="px-4 py-2.5">Invoice / file</th>
+                    <th scope="col" className="px-4 py-2.5">Invoice</th>
                     <th scope="col" className="px-4 py-2.5">Vendor</th>
                     <th scope="col" className="px-4 py-2.5">PO</th>
                     <th scope="col" className="px-4 py-2.5 text-right">Amount</th>
                     <th scope="col" className="px-4 py-2.5">Outcome</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Submitted</th>
+                    <th scope="col" className="px-4 py-2.5 text-right">Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {recentRuns.map((run) => (
-                    <tr key={run.id} className="hover:bg-slate-50">
+                    <tr
+                      key={run.id}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest('a,button')) return;
+                        if (window.getSelection()?.toString()) return;
+                        void navigate(`/runs/${encodeURIComponent(run.id)}`);
+                      }}
+                      className="cursor-pointer hover:bg-slate-50/90"
+                    >
                       <td className="px-4 py-3">
                         <Link
                           to={`/runs/${encodeURIComponent(run.id)}`}
@@ -264,10 +302,11 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
                         >
                           {run.invoice_number_norm ?? run.file_name}
                         </Link>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                          <span className="truncate max-w-[160px]">{run.file_name}</span>
-                          <RunStatusBadge status={run.status} />
-                        </div>
+                        {run.invoice_number_norm ? (
+                          <div className="mt-0.5 max-w-[180px] truncate text-[11px] text-slate-400">
+                            {run.file_name}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         {resolveRunVendorDisplay(run, data!.vendorsById)}
@@ -282,10 +321,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
                         <DecisionBadge decision={run.decision} status={run.status} />
                       </td>
                       <td className="px-4 py-3 text-right text-slate-500">
-                        <div>{formatDateShort(run.invoice_date)}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {formatTimestamp(run.created_at)}
-                        </div>
+                        {formatDateShort(run.invoice_date ?? run.created_at)}
                       </td>
                     </tr>
                   ))}
@@ -296,48 +332,34 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
         </section>
 
         <section className="rounded-lg border border-slate-200 bg-white">
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+          <div className="flex items-start justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
                 Open PO balances
               </h2>
-              <p className="text-[11px] text-slate-500">
-                Excludes {String(poExposure!.closedCount)} closed and{' '}
-                {String(poExposure!.expiredOpenCount)} expired POs
-              </p>
-            </div>
-            <Link
-              to="/reference"
-              className="text-xs font-medium text-indigo-700 hover:text-indigo-900"
-            >
-              Vendors & POs →
-            </Link>
-          </div>
-
-          {poExposure!.byCurrency.length > 0 ? (
-            <div className="border-b border-slate-200 bg-slate-50/70 px-5 py-3 space-y-2">
-              {poExposure!.byCurrency.map((exp) => (
-                <div key={exp.currency} className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-slate-700">
-                    {String(exp.count)} open ({exp.currency})
-                  </span>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 tabular-nums">
-                    <span>PO total: {formatCents(exp.poTotalCents, exp.currency)}</span>
-                    <span>Billed: {formatCents(exp.billedCents, exp.currency)}</span>
-                    <span>
-                      Remaining:{' '}
+              {poExposure!.byCurrency.length > 0 ? (
+                <div className="mt-1 space-y-0.5 text-[11px] text-slate-500 tabular-nums">
+                  {poExposure!.byCurrency.map((exp) => (
+                    <p key={exp.currency}>
                       <MoneyText
                         cents={exp.remainingCents}
                         currency={exp.currency}
                         signedEmphasis
-                        className="font-semibold text-slate-900"
-                      />
-                    </span>
-                  </div>
+                        className="font-semibold text-slate-800"
+                      />{' '}
+                      remaining across {String(exp.count)} open
+                    </p>
+                  ))}
                 </div>
-              ))}
+              ) : null}
             </div>
-          ) : null}
+            <Link
+              to="/purchase-orders"
+              className="shrink-0 text-xs font-medium text-indigo-700 hover:text-indigo-900"
+            >
+              View all →
+            </Link>
+          </div>
 
           <div className="divide-y divide-slate-200">
             {openPos.length === 0 ? (
@@ -350,23 +372,20 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
             ) : (
               openPos.slice(0, 6).map((po) => (
                 <div key={po.id} className="px-5 py-3 text-xs">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-slate-900">{po.id}</span>
-                    <span className="tabular-nums text-slate-600">
-                      {formatCents(po.billed_cents, po.currency)} /{' '}
-                      {formatCents(po.total_cents, po.currency)}
-                    </span>
+                    <MoneyText
+                      cents={po.remaining_balance_cents}
+                      currency={po.currency}
+                      signedEmphasis
+                      className="font-semibold text-slate-900"
+                    />
                   </div>
                   <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                     <span className="truncate pr-2">{po.vendor_name}</span>
-                    <span className="shrink-0">
-                      Remaining:{' '}
-                      <MoneyText
-                        cents={po.remaining_balance_cents}
-                        currency={po.currency}
-                        signedEmphasis
-                        className="font-medium text-slate-800"
-                      />
+                    <span className="shrink-0 tabular-nums">
+                      {formatCents(po.billed_cents, po.currency)} of{' '}
+                      {formatCents(po.total_cents, po.currency)} billed
                     </span>
                   </div>
                 </div>
@@ -375,7 +394,9 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
 
             {openPos.length > 6 ? (
               <div className="px-5 py-2.5 text-center text-[11px] text-slate-500">
-                Showing 6 of {String(openPos.length)} open purchase orders
+                <Link to="/purchase-orders" className="font-medium text-indigo-700 hover:text-indigo-900">
+                  See all {String(openPos.length)} open POs →
+                </Link>
               </div>
             ) : null}
           </div>

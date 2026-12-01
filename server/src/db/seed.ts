@@ -129,50 +129,51 @@ function insertHistoryEntries(db: SqliteDb, entries: ReadonlyArray<SeedRunEntry>
   return inserted;
 }
 
+function insertSeedReferenceRecords(db: SqliteDb): ReferenceSeedSummary {
+  let vendorsInserted = 0;
+  for (const vendor of SEED_VENDORS) {
+    if (insertVendorIfAbsent(db, vendor)) {
+      vendorsInserted += 1;
+    }
+  }
+
+  let purchaseOrdersInserted = 0;
+  for (const po of SEED_PURCHASE_ORDERS) {
+    if (insertPurchaseOrderIfAbsent(db, po)) {
+      purchaseOrdersInserted += 1;
+    }
+  }
+
+  const now = new Date().toISOString();
+  const insertSettingStmt = db.prepare(
+    `INSERT OR IGNORE INTO settings (key, value, updated_at)
+     VALUES (?, ?, ?)`,
+  );
+
+  let settingsInserted = 0;
+  for (const key of SettingKeySchema.options) {
+    const info = insertSettingStmt.run(
+      key,
+      JSON.stringify(DEFAULT_SETTINGS[key]),
+      now,
+    );
+    if (info.changes > 0) {
+      settingsInserted += 1;
+    }
+  }
+
+  return {
+    vendorsInserted,
+    purchaseOrdersInserted,
+    settingsInserted,
+  };
+}
+
 /**
  * Transactionally and idempotently seed reference vendors, POs, and default settings.
  */
 export function seedReferenceData(db: SqliteDb): ReferenceSeedSummary {
-  const tx = db.transaction((): ReferenceSeedSummary => {
-    let vendorsInserted = 0;
-    for (const vendor of SEED_VENDORS) {
-      if (insertVendorIfAbsent(db, vendor)) {
-        vendorsInserted += 1;
-      }
-    }
-
-    let purchaseOrdersInserted = 0;
-    for (const po of SEED_PURCHASE_ORDERS) {
-      if (insertPurchaseOrderIfAbsent(db, po)) {
-        purchaseOrdersInserted += 1;
-      }
-    }
-
-    const now = new Date().toISOString();
-    const insertSettingStmt = db.prepare(
-      `INSERT OR IGNORE INTO settings (key, value, updated_at)
-       VALUES (?, ?, ?)`,
-    );
-
-    let settingsInserted = 0;
-    for (const key of SettingKeySchema.options) {
-      const info = insertSettingStmt.run(
-        key,
-        JSON.stringify(DEFAULT_SETTINGS[key]),
-        now,
-      );
-      if (info.changes > 0) {
-        settingsInserted += 1;
-      }
-    }
-
-    return {
-      vendorsInserted,
-      purchaseOrdersInserted,
-      settingsInserted,
-    };
-  });
-
+  const tx = db.transaction((): ReferenceSeedSummary => insertSeedReferenceRecords(db));
   return tx();
 }
 
@@ -205,19 +206,42 @@ export function seedHistoryRunsIfEmpty(
 }
 
 /**
- * Clear runs and stage logs, restore default settings, and reseed history if
- * seed_runs.json and its static PDFs are present. Preserves vendors, POs, and extraction_cache.
+ * Clear runs and stage logs, delete user-created purchase orders then user-created vendors
+ * (preserving seed records identified via SEED_VENDORS and SEED_PURCHASE_ORDERS),
+ * restore default settings, reseed missing reference rows, and reseed history if available.
  */
 export function resetDemoData(
   db: SqliteDb,
   options: HistorySeedOptions = {},
 ): HistorySeedResult {
   const { entries, skippedReason } = loadValidatedHistoryEntries(options);
+  const seedPoIds = SEED_PURCHASE_ORDERS.map((po) => po.id);
+  const seedVendorIds = SEED_VENDORS.map((v) => v.id);
 
   const tx = db.transaction((): HistorySeedResult => {
     db.prepare('DELETE FROM stage_logs').run();
     db.prepare('DELETE FROM runs').run();
+
+    if (seedPoIds.length > 0) {
+      const poPlaceholders = seedPoIds.map(() => '?').join(', ');
+      db.prepare(`DELETE FROM purchase_orders WHERE id NOT IN (${poPlaceholders})`).run(
+        ...seedPoIds,
+      );
+    } else {
+      db.prepare('DELETE FROM purchase_orders').run();
+    }
+
+    if (seedVendorIds.length > 0) {
+      const vendorPlaceholders = seedVendorIds.map(() => '?').join(', ');
+      db.prepare(`DELETE FROM vendors WHERE id NOT IN (${vendorPlaceholders})`).run(
+        ...seedVendorIds,
+      );
+    } else {
+      db.prepare('DELETE FROM vendors').run();
+    }
+
     restoreDefaultSettings(db);
+    insertSeedReferenceRecords(db);
 
     if (skippedReason !== null) {
       return { inserted: 0, skippedReason };

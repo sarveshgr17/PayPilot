@@ -1,0 +1,204 @@
+{
+  "vendor_setup": {
+    "name": "Kestrel Robotics Manufacturing Inc",
+    "aliases": [
+      "Kestrel Robotics"
+    ],
+    "tax_id": "842910475",
+    "status": "approved"
+  },
+  "po_clean": {
+    "file_name": "po-clean.pdf",
+    "expected_extracted": {
+      "document_type": "purchase_order",
+      "po_reference": {
+        "value": "PO-2026-3501",
+        "found": true,
+        "confidence": 0.99
+      },
+      "supplier_name": {
+        "value": "Kestrel Robotics Manufacturing Inc",
+        "found": true,
+        "confidence": 0.99
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 0.99
+      },
+      "valid_from": {
+        "value": "2026-06-01",
+        "found": true,
+        "confidence": 0.99
+      },
+      "valid_until": {
+        "value": "2027-12-31",
+        "found": true,
+        "confidence": 0.99
+      },
+      "subtotal": {
+        "value": "$6,600.00",
+        "found": true,
+        "confidence": 0.99
+      },
+      "tax_amount": {
+        "value": "$528.00",
+        "found": true,
+        "confidence": 0.99
+      },
+      "total": {
+        "value": "$7,128.00",
+        "found": true,
+        "confidence": 0.99
+      },
+      "line_items": [
+        {
+          "description": "Autonomous Pallet Scanner Unit",
+          "quantity": "4",
+          "unit_price": "$1,250.00",
+          "amount": "$5,000.00"
+        },
+        {
+          "description": "Industrial LiDAR Calibration Kit",
+          "quantity": "5",
+          "unit_price": "$320.00",
+          "amount": "$1,600.00"
+        }
+      ]
+    }
+  },
+  "po_incomplete": {
+    "file_name": "po-incomplete.pdf",
+    "expected_extracted": {
+      "document_type": "purchase_order",
+      "po_reference": {
+        "value": "PO-2026-3502",
+        "found": true,
+        "confidence": 0.99
+      },
+      "supplier_name": {
+        "value": "Boreal Thermal Systems Ltd",
+        "found": true,
+        "confidence": 0.99
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 0.99
+      },
+      "valid_from": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "valid_until": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "subtotal": {
+        "value": "$2,400.00",
+        "found": true,
+        "confidence": 0.99
+      },
+      "tax_amount": {
+        "value": null,
+        "found": false,
+        "confidence": 0
+      },
+      "total": {
+        "value": "$2,400.00",
+        "found": true,
+        "confidence": 0.99
+      },
+      "line_items": [
+        {
+          "description": "Cryogenic Chiller Manifold",
+          "quantity": "2",
+          "unit_price": "$1,200.00",
+          "amount": "$2,400.00"
+        }
+      ]
+    }
+  },
+  "invoice": {
+    "file_name": "invoice-for-new-po.pdf",
+    "expected_extracted": {
+      "vendor_name": {
+        "value": "Kestrel Robotics Manufacturing Inc",
+        "found": true,
+        "confidence": 0.99
+      },
+      "vendor_address": {
+        "value": "480 Foundry Way, Suite 300, Pittsburgh, PA 15213",
+        "found": true,
+        "confidence": 0.98
+      },
+      "vendor_tax_id": {
+        "value": "84-2910475",
+        "found": true,
+        "confidence": 0.99
+      },
+      "invoice_number": {
+        "value": "INV-KR-9001",
+        "found": true,
+        "confidence": 0.99
+      },
+      "invoice_date": {
+        "value": "2026-11-18",
+        "found": true,
+        "confidence": 0.99
+      },
+      "due_date": {
+        "value": "2026-12-18",
+        "found": true,
+        "confidence": 0.99
+      },
+      "currency": {
+        "value": "USD",
+        "found": true,
+        "confidence": 0.99
+      },
+      "subtotal": {
+        "value": 6600,
+        "found": true,
+        "confidence": 0.99
+      },
+      "tax_amount": {
+        "value": 528,
+        "found": true,
+        "confidence": 0.99
+      },
+      "tax_rate": {
+        "value": 8,
+        "found": true,
+        "confidence": 0.99
+      },
+      "total": {
+        "value": 7128,
+        "found": true,
+        "confidence": 0.99
+      },
+      "po_references": [
+        "PO-2026-3501"
+      ],
+      "line_items": [
+        {
+          "description": "Autonomous Pallet Scanner Unit",
+          "quantity": 4,
+          "unit_price": 1250,
+          "amount": 5000
+        },
+        {
+          "description": "Industrial LiDAR Calibration Kit",
+          "quantity": 5,
+          "unit_price": 320,
+          "amount": 1600
+        }
+      ],
+      "consistency_evidence": []
+    },
+    "expected_decision": "Approve",
+    "expected_reasons": []
+  }
+}

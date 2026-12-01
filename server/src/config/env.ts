@@ -20,14 +20,50 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   DATABASE_PATH: z.string().min(1).default('./server/data/app.db'),
   UPLOAD_DIR: z.string().min(1).default('./server/data/uploads'),
-  GEMINI_MODEL: z.string().min(1).default('gemini-3.8-flash'),
-  GEMINI_FALLBACK_MODEL: z.string().min(1).default('gemini-3.8-flash'),
+  GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+  GEMINI_FALLBACK_MODEL: z.string().min(1).default('gemini-3.1-flash-lite'),
   GEMINI_API_KEY: z.string().optional(),
   DEMO_MODE: z
     .string()
     .optional()
     .transform((val) => val === 'true'),
+  ALLOW_UNSAFE_PRODUCTION_DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((val) => val === 'true'),
+  APP_ACCESS_PASSWORD_ENABLED: z
+    .string()
+    .optional()
+    .transform((val, ctx) => {
+      if (val === undefined) return undefined;
+      const normalized = val.trim().toLowerCase();
+      if (normalized.length === 0) return undefined;
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'APP_ACCESS_PASSWORD_ENABLED must be "true" or "false"',
+      });
+      return z.NEVER;
+    }),
+  ADMIN_SECRET: z.string().optional(),
   ADMIN_RESET_SECRET: z.string().optional(),
+  TRUST_PROXY: z
+    .string()
+    .optional()
+    .transform((val): boolean | number | string => {
+      const trimmed = val?.trim() ?? '';
+      if (trimmed.length === 0 || trimmed.toLowerCase() === 'false') {
+        return false;
+      }
+      if (trimmed.toLowerCase() === 'true') {
+        return true;
+      }
+      if (/^\d+$/.test(trimmed)) {
+        return Number.parseInt(trimmed, 10);
+      }
+      return trimmed;
+    }),
 });
 
 export interface AppEnv {
@@ -39,7 +75,11 @@ export interface AppEnv {
   geminiFallbackModel: string;
   geminiApiKey: string | undefined;
   demoMode: boolean;
+  allowUnsafeProductionDemoMode: boolean;
+  appAccessPasswordEnabled: boolean | undefined;
+  adminSecret: string | undefined;
   adminResetSecret: string | undefined;
+  trustProxy: boolean | number | string;
 }
 
 function resolveFromRepoRoot(target: string): string {
@@ -63,6 +103,10 @@ export function loadEnv(rawEnv: NodeJS.ProcessEnv = process.env): AppEnv {
     geminiFallbackModel: parsed.GEMINI_FALLBACK_MODEL,
     geminiApiKey: parsed.GEMINI_API_KEY,
     demoMode: parsed.DEMO_MODE,
+    allowUnsafeProductionDemoMode: parsed.ALLOW_UNSAFE_PRODUCTION_DEMO_MODE,
+    appAccessPasswordEnabled: parsed.APP_ACCESS_PASSWORD_ENABLED,
+    adminSecret: parsed.ADMIN_SECRET,
     adminResetSecret: parsed.ADMIN_RESET_SECRET,
+    trustProxy: parsed.TRUST_PROXY,
   };
 }

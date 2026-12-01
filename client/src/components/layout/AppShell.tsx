@@ -3,19 +3,28 @@ import type { DemoResetResponse, HealthResponse } from '@paypilot/shared';
 import {
   ApiClientError,
   fetchHealth,
+  logoutSession,
   resetDemoDataRequest,
 } from '../../lib/api';
 import { ModalDialog } from '../common/ModalDialog';
 import { NavSidebar } from './NavSidebar';
 
 interface AppShellProps {
+  requiresSecret?: boolean;
+  onLocked?: () => void;
   onDataReset: () => void;
   children: ReactNode;
 }
 
-export function AppShell({ onDataReset, children }: AppShellProps) {
+export function AppShell({
+  requiresSecret = false,
+  onLocked,
+  onDataReset,
+  children,
+}: AppShellProps) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
+  const [locking, setLocking] = useState(false);
 
   const [resetOpen, setResetOpen] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
@@ -98,13 +107,30 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
     }
   };
 
+  const handleLock = async () => {
+    if (locking) return;
+    setLocking(true);
+    try {
+      await logoutSession();
+    } catch {
+      // Clear local session view even if logout request encounters a transient failure.
+    } finally {
+      setLocking(false);
+      onLocked?.();
+      window.location.replace('/');
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:flex-row">
       <NavSidebar
         health={health}
         healthError={healthError}
+        requiresSecret={requiresSecret}
+        locking={locking}
         onRefreshHealth={() => void handleRefreshHealth()}
         onOpenReset={handleOpenReset}
+        onLock={() => void handleLock()}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -136,8 +162,8 @@ export function AppShell({ onDataReset, children }: AppShellProps) {
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-slate-600">
-            This clears all processed invoices, removes uploaded PDFs, and restores default
-            settings. Sample invoices and vendor and PO records stay untouched.
+            This clears processed invoices, removes uploaded PDFs and added vendors or purchase
+            orders, and restores default settings and sample data.
           </p>
 
           {needsSecretInput ? (

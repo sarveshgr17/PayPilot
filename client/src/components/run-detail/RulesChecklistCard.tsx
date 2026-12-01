@@ -13,8 +13,28 @@ function getSortBucket(rule: RuleResult): number {
   return 3;
 }
 
+function formatEvidenceLabel(key: string): string {
+  const clean = key.replace(/_/g, ' ').trim();
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+function formatEvidenceValue(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return 'None';
+    if (value.every((v) => typeof v === 'string' || typeof v === 'number')) {
+      return value.map((v) => String(v)).join(', ');
+    }
+    return `${String(value.length)} items`;
+  }
+  return 'Recorded';
+}
+
 export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
   const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
+  const [rawJsonRuleId, setRawJsonRuleId] = useState<string | null>(null);
 
   if (rules === null) {
     return (
@@ -64,6 +84,8 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
         {sortedRules.map((rule) => {
           const skipped = isRuleSkipped(rule);
           const expanded = expandedRuleId === rule.id;
+          const showRaw = rawJsonRuleId === rule.id;
+          const evidenceEntries = rule.evidence ? Object.entries(rule.evidence) : [];
           return (
             <li key={rule.id} className="px-5 py-3">
               <div className="flex items-start justify-between gap-3">
@@ -71,12 +93,11 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
                   <div className="flex flex-wrap items-center gap-2">
                     <RuleStatusBadge status={rule.status} skipped={skipped} />
                     <span className="text-xs font-semibold text-slate-900">{rule.name}</span>
-                    <span className="font-mono text-[11px] text-slate-400">{rule.id}</span>
                   </div>
                   <p className="mt-1 text-xs text-slate-600">{rule.detail}</p>
                 </div>
 
-                {rule.evidence ? (
+                {rule.evidence && evidenceEntries.length > 0 ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -90,9 +111,36 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
               </div>
 
               {expanded && rule.evidence ? (
-                <pre className="mt-2.5 overflow-x-auto rounded border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-slate-700">
-                  {JSON.stringify(rule.evidence, null, 2)}
-                </pre>
+                <div className="mt-2.5 rounded-md border border-slate-200 bg-slate-50/70 p-3">
+                  <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
+                    {evidenceEntries.map(([key, value]) => (
+                      <div key={key} className="flex items-baseline justify-between gap-3 border-b border-slate-200/70 pb-1 last:border-b-0 sm:block sm:border-b-0 sm:pb-0">
+                        <dt className="text-[11px] text-slate-500">{formatEvidenceLabel(key)}</dt>
+                        <dd className="font-mono text-[11px] text-slate-800 break-words">
+                          {formatEvidenceValue(value)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+
+                  <div className="mt-2.5 border-t border-slate-200/80 pt-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRawJsonRuleId((prev) => (prev === rule.id ? null : rule.id))
+                      }
+                      className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                    >
+                      {showRaw ? 'Hide technical payload' : 'View technical payload'}
+                    </button>
+
+                    {showRaw ? (
+                      <pre className="mt-2 overflow-x-auto rounded border border-slate-200 bg-white p-2.5 font-mono text-[11px] text-slate-700">
+                        {JSON.stringify(rule.evidence, null, 2)}
+                      </pre>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
             </li>
           );

@@ -70,24 +70,52 @@ function mapPurchaseOrderRow(row: PurchaseOrderRow): PurchaseOrder {
   });
 }
 
+const QUANTITY_SCALE = 10_000;
+
+function toQuantityE4(quantity: number): number {
+  return Math.round(quantity * QUANTITY_SCALE);
+}
+
+function fromQuantityE4(quantityE4: number): number {
+  const value = quantityE4 / QUANTITY_SCALE;
+  return Object.is(value, -0) ? 0 : value;
+}
+
+function accumulateBilledLinesE4(
+  billedQuantityE4ByLine: Record<number, number>,
+  rawBilledLines: string | null,
+): void {
+  if (rawBilledLines === null) {
+    return;
+  }
+  const billedLines = BilledLineSchema.array().parse(JSON.parse(rawBilledLines));
+  for (const line of billedLines) {
+    if (line.quantity !== null) {
+      billedQuantityE4ByLine[line.po_line_number] =
+        (billedQuantityE4ByLine[line.po_line_number] ?? 0) + toQuantityE4(line.quantity);
+    }
+  }
+}
+
+function quantityMapFromE4(
+  quantityE4ByLine: Readonly<Record<number, number>>,
+): Record<number, number> {
+  const result: Record<number, number> = {};
+  for (const [lineNum, qtyE4] of Object.entries(quantityE4ByLine)) {
+    result[Number(lineNum)] = fromQuantityE4(qtyE4);
+  }
+  return result;
+}
+
 function aggregateQualifyingRows(rows: ReadonlyArray<QualifyingRunRow>): PoBillingLedger {
   let billedTotalCents = 0;
-  const billedQuantityByLine: Record<number, number> = {};
+  const billedQuantityE4ByLine: Record<number, number> = {};
   const entries: PoLedgerEntry[] = [];
 
   for (const row of rows) {
     const amountCents = row.invoice_total_cents ?? 0;
     billedTotalCents += amountCents;
-
-    if (row.billed_lines !== null) {
-      const billedLines = BilledLineSchema.array().parse(JSON.parse(row.billed_lines));
-      for (const line of billedLines) {
-        if (line.quantity !== null) {
-          billedQuantityByLine[line.po_line_number] =
-            (billedQuantityByLine[line.po_line_number] ?? 0) + line.quantity;
-        }
-      }
-    }
+    accumulateBilledLinesE4(billedQuantityE4ByLine, row.billed_lines);
 
     entries.push(
       PoLedgerEntrySchema.parse({
@@ -104,8 +132,34 @@ function aggregateQualifyingRows(rows: ReadonlyArray<QualifyingRunRow>): PoBilli
   return {
     entries,
     billed_total_cents: billedTotalCents,
-    billed_quantity_by_line: billedQuantityByLine,
+    billed_quantity_by_line: quantityMapFromE4(billedQuantityE4ByLine),
   };
+}
+
+function buildPurchaseOrderWithBalanceFromTotals(
+  po: PurchaseOrder,
+  vendorName: string,
+  billedTotalCents: number,
+  billedQuantityE4ByLine: Readonly<Record<number, number>>,
+): PurchaseOrderWithBalance {
+  const lineBalances = po.line_items.map((line) => {
+    const billedQtyE4 = billedQuantityE4ByLine[line.line_number] ?? 0;
+    const remainingQtyE4 = toQuantityE4(line.quantity) - billedQtyE4;
+    return {
+      ...line,
+      billed_quantity: fromQuantityE4(billedQtyE4),
+      remaining_quantity: fromQuantityE4(remainingQtyE4),
+    };
+  });
+
+  return PurchaseOrderWithBalanceSchema.parse({
+    ...po,
+    vendor_name: vendorName,
+    billed_cents: billedTotalCents,
+    // Keep remaining balance as signed integer cents (never clamped to zero).
+    remaining_balance_cents: po.total_cents - billedTotalCents,
+    line_balances: lineBalances,
+  });
 }
 
 function buildPurchaseOrderWithBalance(
@@ -113,23 +167,16 @@ function buildPurchaseOrderWithBalance(
   vendorName: string,
   ledger: PoBillingLedger,
 ): PurchaseOrderWithBalance {
-  const lineBalances = po.line_items.map((line) => {
-    const billedQty = ledger.billed_quantity_by_line[line.line_number] ?? 0;
-    return {
-      ...line,
-      billed_quantity: billedQty,
-      remaining_quantity: line.quantity - billedQty,
-    };
-  });
-
-  return PurchaseOrderWithBalanceSchema.parse({
-    ...po,
-    vendor_name: vendorName,
-    billed_cents: ledger.billed_total_cents,
-    // Keep remaining balance as signed integer cents (never clamped to zero).
-    remaining_balance_cents: po.total_cents - ledger.billed_total_cents,
-    line_balances: lineBalances,
-  });
+  const billedQtyE4ByLine: Record<number, number> = {};
+  for (const [lineNum, qty] of Object.entries(ledger.billed_quantity_by_line)) {
+    billedQtyE4ByLine[Number(lineNum)] = toQuantityE4(qty);
+  }
+  return buildPurchaseOrderWithBalanceFromTotals(
+    po,
+    vendorName,
+    ledger.billed_total_cents,
+    billedQtyE4ByLine,
+  );
 }
 
 /**
@@ -188,6 +235,47 @@ export function insertPurchaseOrderIfAbsent(
       validated.created_at,
     );
   return info.changes > 0;
+}
+
+/**
+ * Validate against existing purchase orders inside an IMMEDIATE SQLite transaction,
+ * persist the new PO row, and return the full balance-enriched PO record.
+ */
+export function createPurchaseOrderTransactionally(
+  db: SqliteDb,
+  preparePo: (existingPos: PurchaseOrder[]) => PurchaseOrder,
+): PurchaseOrderWithBalance {
+  const tx = db.transaction((): PurchaseOrderWithBalance => {
+    const existingPos = listPurchaseOrders(db);
+    const validated = PurchaseOrderSchema.parse(preparePo(existingPos));
+
+    db.prepare(
+      `INSERT INTO purchase_orders (
+         id, vendor_id, currency, line_items, subtotal_cents, tax_cents,
+         total_cents, valid_from, valid_until, status, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      validated.id,
+      validated.vendor_id,
+      validated.currency,
+      JSON.stringify(validated.line_items),
+      validated.subtotal_cents,
+      validated.tax_cents,
+      validated.total_cents,
+      validated.valid_from,
+      validated.valid_until,
+      validated.status,
+      validated.created_at,
+    );
+
+    const enriched = getPurchaseOrderWithBalanceById(db, validated.id);
+    if (!enriched) {
+      throw new Error(`Inserted purchase order "${validated.id}" could not be reloaded`);
+    }
+    return enriched;
+  });
+
+  return tx.immediate();
 }
 
 /**
@@ -265,29 +353,49 @@ export function listPurchaseOrdersWithBalances(
     )
     .all() as PurchaseOrderWithVendorRow[];
 
-  const qualifyingRows = db
+  const totalRows = db
     .prepare(
-      `SELECT id, po_id, invoice_number_norm, invoice_total_cents, billed_lines,
-              decision, reviewer_decision, created_at
+      `SELECT po_id, COALESCE(SUM(COALESCE(invoice_total_cents, 0)), 0) AS billed_total_cents
        FROM runs
        WHERE po_id IS NOT NULL AND ${QUALIFYING_RUN_SQL_PREDICATE}
-       ORDER BY created_at ASC, id ASC`,
+       GROUP BY po_id`,
     )
-    .all() as QualifyingRunRow[];
+    .all() as Array<{ po_id: string; billed_total_cents: number }>;
 
-  const rowsByPo = new Map<string, QualifyingRunRow[]>();
-  for (const qRow of qualifyingRows) {
-    const existing = rowsByPo.get(qRow.po_id);
-    if (existing) {
-      existing.push(qRow);
-    } else {
-      rowsByPo.set(qRow.po_id, [qRow]);
+  const billedCentsByPo = new Map<string, number>();
+  for (const row of totalRows) {
+    billedCentsByPo.set(row.po_id, row.billed_total_cents);
+  }
+
+  const billedLineRows = db
+    .prepare(
+      `SELECT po_id, billed_lines
+       FROM runs
+       WHERE po_id IS NOT NULL
+         AND billed_lines IS NOT NULL
+         AND ${QUALIFYING_RUN_SQL_PREDICATE}`,
+    )
+    .all() as Array<{ po_id: string; billed_lines: string }>;
+
+  const billedQtyE4ByPo = new Map<string, Record<number, number>>();
+  for (const row of billedLineRows) {
+    let target = billedQtyE4ByPo.get(row.po_id);
+    if (!target) {
+      target = {};
+      billedQtyE4ByPo.set(row.po_id, target);
     }
+    accumulateBilledLinesE4(target, row.billed_lines);
   }
 
   return poRows.map((row) => {
     const po = mapPurchaseOrderRow(row);
-    const ledger = aggregateQualifyingRows(rowsByPo.get(po.id) ?? []);
-    return buildPurchaseOrderWithBalance(po, row.vendor_name, ledger);
+    const billedTotalCents = billedCentsByPo.get(po.id) ?? 0;
+    const billedQtyE4 = billedQtyE4ByPo.get(po.id) ?? {};
+    return buildPurchaseOrderWithBalanceFromTotals(
+      po,
+      row.vendor_name,
+      billedTotalCents,
+      billedQtyE4,
+    );
   });
 }

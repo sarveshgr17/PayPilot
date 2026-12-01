@@ -93,13 +93,16 @@ function parseSseFrames(rawText: string): SseRunEvent[] {
     });
 }
 
-async function readRunSseUntilDone(url: string): Promise<{
+async function readRunSseUntilDone(
+  url: string,
+  headers?: HeadersInit,
+): Promise<{
   status: number;
   headers: Headers;
   raw: string;
   events: SseRunEvent[];
 }> {
-  const res = await fetch(url);
+  const res = await fetch(url, headers ? { headers } : undefined);
   const raw = await res.text();
   return {
     status: res.status,
@@ -127,8 +130,8 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
       DATABASE_PATH: path.join(tempDir, 'app.db'),
       UPLOAD_DIR: uploadDir,
       GEMINI_API_KEY: 'test-key',
-      GEMINI_MODEL: 'gemini-3.8-flash',
-      GEMINI_FALLBACK_MODEL: 'gemini-3.8-flash',
+      GEMINI_MODEL: 'gemini-3.5-flash-lite',
+      GEMINI_FALLBACK_MODEL: 'gemini-3.1-flash-lite',
       DEMO_MODE: 'true',
       NODE_ENV: 'test',
       ...envOverrides,
@@ -455,7 +458,7 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
     // 1. Verify SSE heartbeat + client disconnect cleanup while Stage 2 waits
     const { uploadDir, env, db } = createEnvAndDb({
       DEMO_MODE: 'false',
-      ADMIN_RESET_SECRET: 'super-admin-token-42',
+      ADMIN_SECRET: 'super-admin-token-42',
     });
 
     let releaseStage2: (() => void) | null = null;
@@ -511,10 +514,21 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
     // Boot recovery already marked pre-existing 'running' run as failed before HTTP requests run
     expect(getRunById(db, 'pre-boot-interrupted')?.status).toBe('failed');
 
+    // Unauthenticated POST /api/runs is blocked when ADMIN_SECRET is set
+    const unauthPost = await fetch(`${srv.baseUrl}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sample: '1' }),
+    });
+    expect(unauthPost.status).toBe(401);
+
     // Submit a live sample run that pauses in Stage 2
     const postRes = await fetch(`${srv.baseUrl}/api/runs`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer super-admin-token-42',
+      },
       body: JSON.stringify({ sample: '1' }),
     });
     expect(postRes.status).toBe(202);
@@ -532,16 +546,23 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
     // Connect SSE, observe heartbeat ping, then disconnect cleanly mid-stream
     const receivedChunks: string[] = [];
     await new Promise<void>((resolvePromise, rejectPromise) => {
-      const req = http.get(`${srv.baseUrl}/api/runs/${run.id}/events`, { agent: false }, (res) => {
-        res.setEncoding('utf8');
-        res.on('data', (chunk: string) => {
-          receivedChunks.push(chunk);
-          if (receivedChunks.join('').includes(': ping\n\n')) {
-            req.destroy();
-            resolvePromise();
-          }
-        });
-      });
+      const req = http.get(
+        `${srv.baseUrl}/api/runs/${run.id}/events`,
+        {
+          agent: false,
+          headers: { Authorization: 'Bearer super-admin-token-42' },
+        },
+        (res) => {
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => {
+            receivedChunks.push(chunk);
+            if (receivedChunks.join('').includes(': ping\n\n')) {
+              req.destroy();
+              resolvePromise();
+            }
+          });
+        },
+      );
       req.on('error', (err) => {
         if (!receivedChunks.join('').includes(': ping\n\n')) {
           rejectPromise(err);
@@ -552,7 +573,9 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
 
     // Unblock Stage 2 and finish run
     releaseStage2!();
-    const afterRes = await readRunSseUntilDone(`${srv.baseUrl}/api/runs/${run.id}/events`);
+    const afterRes = await readRunSseUntilDone(`${srv.baseUrl}/api/runs/${run.id}/events`, {
+      Authorization: 'Bearer super-admin-token-42',
+    });
     expect(afterRes.events[afterRes.events.length - 1]?.type).toBe('run_completed');
 
     // Reset authentication checks when DEMO_MODE=false:
@@ -580,8 +603,8 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
     ).toBe(true);
     expect(existsSync(interruptedPdf)).toBe(false);
 
-    // Fails closed with 403 when DEMO_MODE=false and ADMIN_RESET_SECRET is unset
-    const noSecretCtx = createEnvAndDb({ DEMO_MODE: 'false', ADMIN_RESET_SECRET: '' });
+    // Fails closed with 403 when DEMO_MODE=false and ADMIN_SECRET is unset
+    const noSecretCtx = createEnvAndDb({ DEMO_MODE: 'false', ADMIN_SECRET: '' });
     const { app: appNoSecret } = createWiredApp(noSecretCtx.db, noSecretCtx.env);
     const srvNoSecret = await listenOnLocalhost(appNoSecret);
     servers.push(srvNoSecret);

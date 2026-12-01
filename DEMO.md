@@ -16,9 +16,10 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
    npm run dev
    ```
    Open **`http://localhost:5173`** in Chrome (or `npm run build && npm run start` -> `http://127.0.0.1:3001`).
-3. Confirm the left sidebar **System Health** box reports `Online (WAL)` with models `gemini-3.8-flash` / `gemini-3.8-flash`.
-4. **Clean-slate check:** If prior runs exist, click **Reset demo data** in the sidebar and confirm.
-   - `POST /api/demo/reset` clears `runs` and `stage_logs`, restores default `settings`, and deletes uploaded files in `UPLOAD_DIR` plus any orphaned `.upload-*.part` files while **preserving `vendors`, `purchase_orders`, bundled test PDFs, and `extraction_cache`**.
+3. Confirm the left sidebar **System Health** box reports `Connected` (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite` via `/api/health`).
+4. **Clean-slate check:** If prior runs or custom vendors/POs exist, click **Reset demo data** in the sidebar and confirm.
+   - `POST /api/demo/reset` clears `stage_logs`, `runs`, user-created `purchase_orders`, and user-created `vendors` (in FK-safe order), restores default `settings`, and deletes uploaded files in `UPLOAD_DIR` plus any orphaned `.upload-*.part` files while **preserving the 13 seeded vendors, 13 seeded POs, bundled test PDFs, and `extraction_cache`**. Ordinary server restarts retain user-created vendors, POs, and runs.
+   - PO PDF extraction (`POST /api/purchase-orders/extract`) uses a bounded 20-entry in-memory cache keyed by `(file_hash, po_extraction_version)` and never persists extraction results or disk files until you explicitly confirm **Save PO**.
 5. **Optional Extraction-Cache Pre-Warming for Predictable Live Demos:**
    - Because `extraction_cache` keys extracted JSON by `(file_hash, extraction_version)` (`v1`) and is **preserved across `Reset demo data`**, you can run the scenario set once beforehand as a dry run, then click **Reset demo data** right before presenting.
    - On reset, all runs and PO balances return to zero cleanly, **while deterministic pipeline replay (`Stages 1, 3–7`), SSE streaming, audit logging, and PO accumulation run with near-instant cached Stage 2 extraction** (eliminating network latency spikes). Note transparently during the walkthrough if scenarios are hitting `(file_hash, v1)` cache vs. live Gemini Vision calls.
@@ -35,8 +36,8 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
 
 ## Step-by-Step Script
 
-### 0:00 – 0:30 | Baseline Context (`/reference` & `/`)
-- Open **Vendors & POs** (`/reference`) briefly to show the seeded supplier directory (`13` vendors including `blocked` `VND-008`) and PO ledger (`13` POs with live `Billed` / `Remaining` calculations).
+### 0:00 – 0:30 | Baseline Context (`/vendors`, `/purchase-orders` & `/`)
+- Open **Vendors** (`/vendors`) and **Purchase Orders** (`/purchase-orders`) briefly (or combined **Vendors & POs** `/reference`) to show the seeded supplier directory (`13` vendors including `blocked` `VND-008`) and PO ledger (`13` POs with live `Billed` / `Remaining` calculations).
 - Return to **Dashboard** (`/`) showing zero initial runs (`0` consumed on `PO-2026-1001`..`1007`) and **Active Open PO Exposure** excluding closed (`PO-2026-1008`) and expired (`PO-2026-1009`) POs.
 
 ### 0:30 – 1:10 | Step 1: Clean Approval & Split-Screen Inspection (`#1 Happy path`)
@@ -86,3 +87,20 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
 - Run **`#8 Lookalike vendor`** (`scenario-8.pdf`): `Horison Semicon Supply Inc` / `PO-2026-1007` / `$3,000.00`.
   - Expected outcome: **`Flag for review`** (`Tier 3`) with `vendor_lookalike` (`0.750` similarity against `Horizon Semiconductor Supply Inc`, inside `[0.65, 0.80]`). Highlight **Vendor Verification** details and the clerk action note.
 - Finish on **Invoice History** (`/runs`) filtering by `Decision = Flag for review` or searching `PO-2026-1004`, and **Dashboard** (`/`) showing decision distribution across all completed runs.
+
+---
+
+## V1.1 Vendor & Purchase Order Onboarding Walkthrough
+
+Use the isolated V1.1 test pack in [server/test-invoices/v1_1](./server/test-invoices/v1_1) (`npm run generate-v11-pack` to regenerate if needed, and `npm run check-po-extraction` to verify live Gemini PO extraction when `GEMINI_API_KEY` is configured):
+
+1. **Register Vendor (`/vendors` -> `Add vendor`):**
+   - Enter `Kestrel Robotics Manufacturing Inc`, alias `Kestrel Robotics`, Tax ID `84-2910475`, status `approved`, and click **Save vendor**.
+   - Confirms normalized uniqueness, assigns sequential ID `VND-105`, and updates the Vendors table immediately. (Re-submitting triggers `409 VENDOR_CONFLICT`; submitting a lookalike such as `Kestrel Robotic Manufacturing Inc` prompts `409 SIMILAR_VENDOR` requiring explicit confirmation.)
+2. **Upload & Review PO PDF (`/purchase-orders` -> `Add purchase order`):**
+   - Upload `server/test-invoices/v1_1/po-incomplete.pdf` (`PO-2026-3502`) to show missing `valid_from`, `valid_until`, and `tax_amount` highlighted for human entry without AI fabrication.
+   - Upload `server/test-invoices/v1_1/po-clean.pdf` (`PO-2026-3501`, `$6,600.00` subtotal + `$528.00` tax = `$7,128.00`), explicitly select `VND-105`, check tax confirmation, and click **Confirm & save PO**.
+   - Note: altering a line price so printed and calculated amounts diverge triggers `400 PRINTED_DISCREPANCY` and blocks saving until corrected.
+3. **Process Invoice Against Newly Created PO (`/upload`):**
+   - Upload `server/test-invoices/v1_1/invoice-for-new-po.pdf` (`INV-KR-9001` referencing `PO-2026-3501`).
+   - Immediately resolves `VND-105` and `PO-2026-3501` without restarting, approving cleanly (`Approve`, `$0.00` remaining on `PO-2026-3501`).

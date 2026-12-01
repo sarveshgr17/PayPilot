@@ -12,6 +12,7 @@ export interface GeminiGenerateContentRequest {
   responseJsonSchema?: unknown;
   temperature?: number;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface GeminiTextClient {
@@ -109,10 +110,25 @@ function isTransientNetworkError(err: unknown): boolean {
   return false;
 }
 
-export function redactSecrets(message: string): string {
-  return message
+export function redactSecrets(
+  message: string,
+  knownSecrets: ReadonlyArray<string> = [],
+): string {
+  let scrubbed = message
+    .replace(/AIza[A-Za-z0-9_-]{16,}/g, '[REDACTED_API_KEY]')
+    .replace(/(x-goog-api-key)(["']?\s*[:=]\s*["']?)[^\s,;'"&}]+/gi, '$1$2[REDACTED]')
+    .replace(/\b(api_?key|token|secret)(["']?\s*[:=]\s*["']?)[^\s,;'"&}]+/gi, '$1$2[REDACTED]')
     .replace(/key=[A-Za-z0-9_-]+/gi, 'key=[REDACTED]')
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]');
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]');
+
+  for (const rawSecret of knownSecrets) {
+    const trimmed = rawSecret.trim();
+    if (trimmed.length >= 4 && scrubbed.includes(trimmed)) {
+      scrubbed = scrubbed.split(trimmed).join('[REDACTED]');
+    }
+  }
+
+  return scrubbed;
 }
 
 /**
@@ -181,8 +197,10 @@ export function waitRetryDelay(
  */
 export class SdkGeminiClient implements GeminiTextClient {
   private readonly ai: GoogleGenAI;
+  private readonly apiKey: string;
 
   constructor(apiKey: string) {
+    this.apiKey = apiKey;
     this.ai = new GoogleGenAI({ apiKey });
   }
 
@@ -192,6 +210,10 @@ export class SdkGeminiClient implements GeminiTextClient {
     const timer = setTimeout(() => {
       controller.abort(new Error(`Gemini request timed out after ${String(timeoutMs)} ms`));
     }, timeoutMs);
+
+    const combinedSignal = request.signal
+      ? AbortSignal.any([controller.signal, request.signal])
+      : controller.signal;
 
     try {
       const response = await this.ai.models.generateContent({
@@ -205,10 +227,26 @@ export class SdkGeminiClient implements GeminiTextClient {
           responseJsonSchema: request.responseJsonSchema,
           temperature: request.temperature,
           httpOptions: { timeout: timeoutMs },
-          abortSignal: controller.signal,
+          abortSignal: combinedSignal,
         },
       });
       return response.text ?? '';
+    } catch (err) {
+      if (err instanceof Error) {
+        const scrubbedMessage = redactSecrets(err.message, [this.apiKey]);
+        if (scrubbedMessage !== err.message) {
+          const safeError = new Error(scrubbedMessage);
+          safeError.name = err.name;
+          if ('status' in err && typeof err.status === 'number') {
+            Object.assign(safeError, { status: err.status });
+          }
+          if ('code' in err && typeof err.code === 'string') {
+            Object.assign(safeError, { code: err.code });
+          }
+          throw safeError;
+        }
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }

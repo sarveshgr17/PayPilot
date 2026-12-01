@@ -4,25 +4,32 @@ import type { HealthResponse } from '@paypilot/shared';
 interface NavSidebarProps {
   health: HealthResponse | null;
   healthError: string | null;
+  requiresSecret?: boolean;
+  locking?: boolean;
   onRefreshHealth: () => void;
   onOpenReset: () => void;
+  onLock?: () => void;
 }
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/upload', label: 'Process invoice', end: false },
   { to: '/runs', label: 'Invoice history', end: false },
-  { to: '/reference', label: 'Vendors & POs', end: false },
+  { to: '/vendors', label: 'Vendors', end: false },
+  { to: '/purchase-orders', label: 'Purchase orders', end: false },
 ] as const;
 
 export function NavSidebar({
   health,
   healthError,
+  requiresSecret = false,
+  locking = false,
   onRefreshHealth,
   onOpenReset,
+  onLock,
 }: NavSidebarProps) {
   return (
-    <aside className="flex w-full flex-col border-b border-slate-200 bg-white lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
+    <aside className="flex w-full flex-col border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:self-start lg:overflow-y-auto lg:border-r lg:border-b-0">
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 text-xs font-bold tracking-tight text-white">
@@ -54,49 +61,56 @@ export function NavSidebar({
         ))}
       </nav>
 
-      <div className="border-t border-slate-200 bg-slate-50/70 px-4 py-3.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-medium text-slate-600">System status</span>
-          <button
-            type="button"
-            onClick={onRefreshHealth}
-            className="text-[11px] font-medium text-indigo-700 hover:text-indigo-900"
-          >
-            Refresh
-          </button>
-        </div>
+      <div className="border-t border-slate-200 bg-slate-50/60 px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          {healthError ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-rose-700" title={healthError}>
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-600" aria-hidden="true" />
+              Offline
+            </span>
+          ) : health ? (
+            <span className="inline-flex items-center gap-1.5 text-slate-600">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  health.ok ? 'bg-emerald-600' : 'bg-amber-500'
+                }`}
+                aria-hidden="true"
+              />
+              {health.ok ? 'Connected' : 'Service degraded'}
+            </span>
+          ) : (
+            <span className="text-slate-400">Connecting…</span>
+          )}
 
-        {healthError ? (
-          <p className="mt-1.5 text-[11px] text-rose-700">{healthError}</p>
-        ) : health ? (
-          <div className="mt-2 space-y-1 text-[11px] text-slate-600">
-            <div className="flex items-center justify-between">
-              <span>Database</span>
-              <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                {health.ok ? 'Online' : 'Degraded'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>AI reader</span>
-              <span className="font-mono text-slate-800">{health.models.primary}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Backup</span>
-              <span className="font-mono text-slate-800">{health.models.fallback}</span>
-            </div>
-          </div>
-        ) : (
-          <p className="mt-1.5 text-[11px] text-slate-400">Checking connection…</p>
-        )}
+          {healthError || (health && !health.ok) ? (
+            <button
+              type="button"
+              onClick={onRefreshHealth}
+              className="text-[11px] font-medium text-indigo-700 hover:text-indigo-900"
+            >
+              Retry
+            </button>
+          ) : null}
+        </div>
 
         <button
           type="button"
           onClick={onOpenReset}
-          className="mt-3 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          className="mt-2.5 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Reset demo data
         </button>
+
+        {requiresSecret && onLock ? (
+          <button
+            type="button"
+            disabled={locking}
+            onClick={onLock}
+            className="mt-2 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+          >
+            {locking ? 'Locking…' : 'Lock workspace'}
+          </button>
+        ) : null}
       </div>
     </aside>
   );

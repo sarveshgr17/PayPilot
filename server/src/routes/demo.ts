@@ -1,10 +1,17 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { Router } from 'express';
 import { DemoResetResponseSchema } from '@paypilot/shared';
 import { REPO_ROOT, type AppEnv } from '../config/env.js';
 import type { SqliteDb } from '../db/connection.js';
 import { resetDemoData } from '../db/seed.js';
+import {
+  extractBearerToken,
+  getAuthContext,
+  getConfiguredAdminResetSecret,
+  getConfiguredAdminSecret,
+  getExplicitAdminResetSecret,
+  timingSafeSecretEquals,
+} from '../middleware/auth.js';
 import {
   createIpRateLimiter,
   DEFAULT_DEMO_RESET_RATE_LIMIT,
@@ -16,29 +23,11 @@ import { sendApiError } from './api-error.js';
 
 export interface DemoRouterOptions {
   db: SqliteDb;
-  env: Pick<AppEnv, 'demoMode' | 'adminResetSecret' | 'uploadDir'>;
+  env: Pick<AppEnv, 'demoMode' | 'adminSecret' | 'uploadDir'> &
+    Partial<Pick<AppEnv, 'nodeEnv' | 'allowUnsafeProductionDemoMode' | 'adminResetSecret'>>;
   queue: PipelineQueue;
   seedRunsPath?: string;
   demoResetRateLimit?: RateLimitRuleOptions;
-}
-
-function sha256Bytes(value: string): Buffer {
-  return createHash('sha256').update(value, 'utf8').digest();
-}
-
-function isAuthorizedResetBearer(
-  authHeader: string | undefined,
-  configuredSecret: string,
-): boolean {
-  if (!authHeader) return false;
-  const match = /^Bearer\s+(.+)$/.exec(authHeader.trim());
-  const candidateToken = match?.[1]?.trim();
-  if (!candidateToken) return false;
-
-  return timingSafeEqual(
-    sha256Bytes(candidateToken),
-    sha256Bytes(configuredSecret),
-  );
 }
 
 export function createDemoRouter(options: DemoRouterOptions): Router {
@@ -58,27 +47,54 @@ export function createDemoRouter(options: DemoRouterOptions): Router {
   });
 
   router.post('/demo/reset', demoResetRateLimiter, (req, res) => {
-    if (!env.demoMode) {
-      const configuredSecret = env.adminResetSecret?.trim() ?? '';
-      if (configuredSecret.length === 0) {
+    const auth = getAuthContext(req);
+    const configuredAdminSecret = getConfiguredAdminSecret(env);
+    const explicitResetSecret = getExplicitAdminResetSecret(env);
+    const configuredResetSecret = getConfiguredAdminResetSecret(env);
+
+    // When a dedicated ADMIN_RESET_SECRET is set (and differs from ADMIN_SECRET),
+    // require explicit ADMIN_RESET_SECRET Bearer auth rather than reusing the site session cookie.
+    const hasDedicatedResetSecret =
+      explicitResetSecret.length > 0 &&
+      (configuredAdminSecret.length === 0 ||
+        !timingSafeSecretEquals(explicitResetSecret, configuredAdminSecret));
+
+    const authenticatedWithSession =
+      !hasDedicatedResetSecret && auth?.authMethod === 'session' && auth.authenticated;
+
+    const bearerToken = extractBearerToken(req.header('authorization'));
+    const validBearer =
+      configuredResetSecret.length > 0 &&
+      bearerToken !== null &&
+      timingSafeSecretEquals(bearerToken, configuredResetSecret);
+
+    // Fail closed in production even if DEMO_MODE=true unless authenticated or explicitly opted in
+    // without an explicit ADMIN_RESET_SECRET configured.
+    const unauthenticatedResetAllowed =
+      env.demoMode &&
+      explicitResetSecret.length === 0 &&
+      (env.nodeEnv !== 'production' || Boolean(env.allowUnsafeProductionDemoMode));
+
+    if (!authenticatedWithSession && !validBearer && !unauthenticatedResetAllowed) {
+      if (configuredResetSecret.length === 0) {
         sendApiError(
           res,
           403,
           'RESET_FORBIDDEN',
-          'Demo reset is disabled when DEMO_MODE is false and ADMIN_RESET_SECRET is unset',
+          env.nodeEnv === 'production' && env.demoMode
+            ? 'Unauthenticated demo reset is disabled in production; configure ADMIN_RESET_SECRET or ADMIN_SECRET'
+            : 'Demo reset is disabled when DEMO_MODE is false and no admin reset secret is configured',
         );
         return;
       }
 
-      if (!isAuthorizedResetBearer(req.header('authorization'), configuredSecret)) {
-        sendApiError(
-          res,
-          401,
-          'UNAUTHORIZED',
-          'Valid Authorization: Bearer token is required for reset',
-        );
-        return;
-      }
+      sendApiError(
+        res,
+        401,
+        'UNAUTHORIZED',
+        'Valid Authorization: Bearer token or authenticated admin session is required for reset',
+      );
+      return;
     }
 
     if (queue.hasPendingOrActive()) {

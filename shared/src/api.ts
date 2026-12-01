@@ -88,6 +88,23 @@ export const DemoResetResponseSchema = z.object({
   uploaded_files_deleted: z.number().int().nonnegative(),
 });
 
+export const AuthSessionResponseSchema = z.object({
+  locked: z.boolean(),
+  authenticated: z.boolean(),
+  requires_secret: z.boolean(),
+  secret_configured: z.boolean(),
+  csrf_token: z.string().nullable(),
+  session_expires_at: z.string().nullable(),
+});
+
+export const AuthLoginRequestSchema = z.object({
+  secret: z.string().min(1, 'Access secret is required').max(512),
+});
+
+export const AuthLogoutResponseSchema = z.object({
+  ok: z.literal(true),
+});
+
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 export type SmokeSseEventType = z.infer<typeof SmokeSseEventTypeSchema>;
@@ -100,3 +117,6 @@ export type VendorsListResponse = z.infer<typeof VendorsListResponseSchema>;
 export type PurchaseOrdersListResponse = z.infer<typeof PurchaseOrdersListResponseSchema>;
 export type SamplesListResponse = z.infer<typeof SamplesListResponseSchema>;
 export type DemoResetResponse = z.infer<typeof DemoResetResponseSchema>;
+export type AuthSessionResponse = z.infer<typeof AuthSessionResponseSchema>;
+export type AuthLoginRequest = z.infer<typeof AuthLoginRequestSchema>;
+export type AuthLogoutResponse = z.infer<typeof AuthLogoutResponseSchema>;

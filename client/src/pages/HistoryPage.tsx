@@ -18,6 +18,7 @@ import {
   type HistoryFiltersValue,
 } from '../components/history/RunsFilterBar';
 import { RunsTable } from '../components/history/RunsTable';
+import { PageHeader } from '../components/common/PageHeader';
 import {
   EmptyState,
   ErrorBanner,
@@ -57,7 +58,20 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { filters, page } = readFiltersFromParams(searchParams);
 
-  const [searchDraft, setSearchDraft] = useState(filters.search);
+  const [draftOverride, setDraftOverride] = useState<{
+    baseSearch: string;
+    value: string;
+  } | null>(null);
+  const searchDraft =
+    draftOverride && draftOverride.baseSearch === filters.search
+      ? draftOverride.value
+      : filters.search;
+  const pendingSearchUpdate =
+    draftOverride &&
+    draftOverride.baseSearch === filters.search &&
+    draftOverride.value !== filters.search
+      ? draftOverride.value
+      : null;
   const [runsData, setRunsData] = useState<ListRunsResponse | null>(null);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,21 +103,27 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
 
   // Debounce free-text search input before updating URL query params and fetching filtered runs.
   useEffect(() => {
-    if (searchDraft === filters.search) return;
+    if (pendingSearchUpdate === null) return;
     const timer = setTimeout(() => {
-      const next = new URLSearchParams(searchParams);
-      if (searchDraft) {
-        next.set('search', searchDraft);
-      } else {
-        next.delete('search');
-      }
-      next.delete('page');
-      setSearchParams(next, { replace: true });
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (pendingSearchUpdate) {
+            next.set('search', pendingSearchUpdate);
+          } else {
+            next.delete('search');
+          }
+          next.delete('page');
+          return next;
+        },
+        { replace: true },
+      );
+      setDraftOverride(null);
     }, 250);
     return () => {
       clearTimeout(timer);
     };
-  }, [searchDraft, filters.search, searchParams, setSearchParams]);
+  }, [pendingSearchUpdate, setSearchParams]);
 
   useEffect(() => {
     let active = true;
@@ -172,14 +192,15 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
 
   const handleFiltersChange = (next: HistoryFiltersValue) => {
     if (next.search !== searchDraft) {
-      setSearchDraft(next.search);
+      setDraftOverride({ baseSearch: filters.search, value: next.search });
       return;
     }
+    setDraftOverride(null);
     updateSearchParams(next, 1);
   };
 
   const handleResetFilters = () => {
-    setSearchDraft('');
+    setDraftOverride(null);
     setSearchParams(new URLSearchParams());
   };
 
@@ -202,23 +223,18 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Invoice history
-          </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Search and filter all processed invoices
-          </p>
-        </div>
-
-        <Link
-          to="/upload"
-          className="self-start rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 sm:self-auto"
-        >
-          Process invoice
-        </Link>
-      </div>
+      <PageHeader
+        title="Invoice history"
+        description="Search and filter processed invoices"
+        actions={
+          <Link
+            to="/upload"
+            className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          >
+            Process invoice
+          </Link>
+        }
+      />
 
       <RunsFilterBar
         value={{ ...filters, search: searchDraft }}
