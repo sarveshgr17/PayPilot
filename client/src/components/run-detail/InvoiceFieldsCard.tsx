@@ -2,7 +2,7 @@ import type {
   ExtractedInvoice,
   NormalisedInvoice,
   RuleResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   formatCents,
   formatConfidence,
@@ -57,14 +57,14 @@ function FieldConfidenceTag({
 }) {
   if (!found) {
     return (
-      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">
         Not printed
       </span>
     );
   }
   if (confidence < threshold) {
     return (
-      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
         Low confidence ({formatConfidence(confidence)})
       </span>
     );
@@ -193,30 +193,30 @@ export function InvoiceFieldsCard({
   const negativeLines = extracted.line_items.filter((li) => li.amount < 0);
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="border-b border-slate-200 px-5 py-3.5">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
+      <div className="border-b border-slate-200 px-5 py-4">
         <h2 className="text-sm font-semibold text-slate-900">
           Invoice details
         </h2>
-        <p className="mt-0.5 text-xs text-slate-500">
+        <p className="mt-0.5 text-[13px] text-slate-500">
           Printed invoice values alongside standardized values used during verification.
         </p>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-xs">
+        <table className="w-full border-collapse text-left text-[13px]">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              <th className="px-4 py-2.5">Field</th>
-              <th className="px-4 py-2.5">As printed</th>
-              <th className="px-4 py-2.5">Cleaned value</th>
+            <tr className="border-b border-slate-200 bg-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <th className="px-4 py-3">Field</th>
+              <th className="px-4 py-3">As printed</th>
+              <th className="px-4 py-3">Cleaned value</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {rows.map((row) => (
-              <tr key={row.label} className="hover:bg-slate-50/60">
-                <td className="px-4 py-2.5 font-medium text-slate-700">{row.label}</td>
-                <td className="px-4 py-2.5">
+              <tr key={row.label} className="hover:bg-slate-50/70">
+                <td className="px-4 py-3 font-medium text-slate-700">{row.label}</td>
+                <td className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-slate-900">{row.rawDisplay}</span>
                     <FieldConfidenceTag
@@ -235,7 +235,7 @@ export function InvoiceFieldsCard({
                     {row.validatedDisplay}
                   </div>
                   {row.validatedNote ? (
-                    <div className="mt-0.5 text-[11px] text-amber-800">
+                    <div className="mt-0.5 text-xs text-amber-800">
                       {row.validatedNote}
                     </div>
                   ) : null}
@@ -316,15 +316,15 @@ export function InvoiceFieldsCard({
             No line items found on this invoice.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded border border-slate-200">
-            <table className="w-full border-collapse text-left text-xs">
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full border-collapse text-left text-[13px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                  <th className="px-3 py-2">Description</th>
-                  <th className="px-3 py-2 text-right">Qty</th>
-                  <th className="px-3 py-2 text-right">Unit price (as printed)</th>
-                  <th className="px-3 py-2 text-right">Unit price (cleaned)</th>
-                  <th className="px-3 py-2 text-right">Amount</th>
+                <tr className="border-b border-slate-200 bg-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-3.5 py-2.5">Description</th>
+                  <th className="px-3.5 py-2.5 text-right">Qty</th>
+                  <th className="px-3.5 py-2.5 text-right">Unit price (as printed)</th>
+                  <th className="px-3.5 py-2.5 text-right">Unit price (cleaned)</th>
+                  <th className="px-3.5 py-2.5 text-right">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">

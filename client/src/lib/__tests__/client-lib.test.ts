@@ -6,12 +6,15 @@ import type {
   SseRunEvent,
   StageLogRecord,
   Vendor,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   buildCreatePoPayload,
   buildCreateVendorPayload,
+  buildUpdateVendorPayload,
   createEmptyVendorFormState,
   createPoReviewFormState,
+  createVendorFormStateFromVendor,
+  generateStableRowKey,
   isIsoDateInPast,
   normalizePoReferenceInput,
   parseDiscrepancyDetails,
@@ -19,23 +22,37 @@ import {
 } from '../reference-forms';
 import {
   ApiClientError,
+  buildRunsExportUrl,
   buildRunsListUrl,
+  deleteVendor,
   fetchAuthSession,
+  fetchRuns,
+  fetchSettings,
   fetchVendors,
   getActiveCsrfToken,
   parseApiErrorPayload,
   parseRunDetailPayload,
+  rerunInvoiceRun,
   resetDemoDataRequest,
   setActiveCsrfToken,
   setUnauthorizedHandler,
+  updatePurchaseOrder,
+  updateSettings,
+  updateVendor,
+  uploadInvoiceBatch,
   type ParsedRunDetail,
 } from '../api';
 import {
+  invalidateResource,
+  subscribeResourceInvalidation,
+} from '../useAsyncResource';
+import {
+  MAX_BATCH_UPLOAD_FILES,
   PurchaseOrdersListResponseSchema,
   RunStatsSchema,
   SamplesListResponseSchema,
   VendorsListResponseSchema,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   canPreviewRunPdf,
   formatBytes,
@@ -47,11 +64,12 @@ import {
   formatSeverityLabel,
   formatUnitPriceE4,
   formatVendorMatchOutcome,
+  getPoOperationalStatus,
   getSecondaryRequestInfoSignals,
   resolveRunVendorDisplay,
+  sortOpenPosForDashboard,
   summarizeOpenPoExposure,
 } from '../format';
-import { sortRunsOnPage } from '../history-sort';
 import {
   applySseEventToRunDetail,
   applySseEventToState,
@@ -69,7 +87,7 @@ function makeRun(overrides: Partial<RunRecord> = {}): RunRecord {
     file_name: 'scenario-1.pdf',
     file_path: 'server/test-invoices/scenario-1.pdf',
     file_hash: 'hash-1',
-    vendor_id: 'VND-001',
+    vendor_id: 'VND001',
     vendor_name_norm: 'northstar industrial supply',
     po_id: 'PO-2026-1001',
     invoice_number_norm: 'NS20261001',
@@ -117,9 +135,9 @@ describe('Client lib utilities', () => {
 
     const vendorMap = new Map<string, Vendor>([
       [
-        'VND-001',
+        'VND001',
         {
-          id: 'VND-001',
+          id: 'VND001',
           name: 'Northstar Industrial Supply Inc',
           normalized_name: 'northstar industrial supply',
           aliases: [],
@@ -159,12 +177,35 @@ describe('Client lib utilities', () => {
       decision: 'Flag for review',
       status: 'completed',
       search: 'PO-2026',
+      sortBy: 'invoice_total_cents',
+      sortDir: 'asc',
       page: 2,
       pageSize: 50,
     });
     expect(url).toContain('decision=Flag+for+review');
+    expect(url).toContain('sortBy=invoice_total_cents');
+    expect(url).toContain('sortDir=asc');
     expect(url).toContain('page=2');
     expect(url).toContain('pageSize=50');
+
+    const exportUrl = buildRunsExportUrl({
+      search: 'PO-2026',
+      sortBy: 'risk_score',
+      sortDir: 'desc',
+    });
+    expect(exportUrl).toContain('decision=all');
+    expect(exportUrl).toContain('status=all');
+    expect(exportUrl).toContain('sortBy=risk_score');
+    expect(exportUrl).toContain('sortDir=desc');
+
+    const needsAttentionListUrl = buildRunsListUrl({ decision: 'needs_attention' });
+    expect(needsAttentionListUrl).toContain('decision=needs_attention');
+
+    const needsAttentionExportUrl = buildRunsExportUrl({ decision: 'needs_attention' });
+    expect(needsAttentionExportUrl).toContain('decision=needs_attention');
+
+    const tenPageUrl = buildRunsListUrl({ page: 1, pageSize: 10 });
+    expect(tenPageUrl).toContain('pageSize=10');
 
     const parsedDetail = parseRunDetailPayload({
       run: makeRun(),
@@ -174,7 +215,7 @@ describe('Client lib utilities', () => {
       vendor_match: {
         outcome: 'exact_or_alias_match',
         matched_vendor: {
-          id: 'VND-001',
+          id: 'VND001',
           name: 'Northstar Industrial Supply Inc',
           normalized_name: 'northstar industrial supply',
           aliases: [],
@@ -270,53 +311,96 @@ describe('Client lib utilities', () => {
     expect(merged.stages.intake.duration_ms).toBe(1000);
   });
 
-  it('sorts runs on the current page cleanly with null-safe comparisons', () => {
-    const items = [
-      makeRun({
-        id: 'r1',
-        invoice_number_norm: 'INV200',
-        invoice_total_cents: 50_000,
-        risk_score: 40,
-        created_at: '2026-11-28T10:00:00.000Z',
+  it('validates batch upload inputs client-side before network dispatch', async () => {
+    await expect(uploadInvoiceBatch([])).rejects.toMatchObject({
+      status: 400,
+      code: 'VALIDATION_ERROR',
+    });
+
+    const tooManyFiles = Array.from({ length: MAX_BATCH_UPLOAD_FILES + 1 }, (_, i) => {
+      return new File(['%PDF-1.4'], `invoice-${String(i + 1)}.pdf`, { type: 'application/pdf' });
+    });
+    await expect(uploadInvoiceBatch(tooManyFiles)).rejects.toMatchObject({
+      status: 400,
+      code: 'BATCH_LIMIT_EXCEEDED',
+    });
+
+    const nonPdfFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    await expect(uploadInvoiceBatch([nonPdfFile])).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  });
+
+  it('sends server-side sort parameters via fetchRuns and triggers POST /api/runs/:id/rerun', async () => {
+    const requestedUrls: string[] = [];
+    const fetchCalls: Array<{ url: string; method: string; csrfHeader: string | null }> = [];
+    setActiveCsrfToken('csrf-test-token');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const headers = new Headers(init?.headers);
+        requestedUrls.push(url);
+        fetchCalls.push({
+          url,
+          method: init?.method ?? 'GET',
+          csrfHeader: headers.get('X-CSRF-Token'),
+        });
+
+        if (url.startsWith('/api/runs?')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                items: [makeRun({ id: 'run-sorted-1' })],
+                total: 1,
+                page: 1,
+                pageSize: 20,
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+
+        if (url === '/api/runs/run-1/rerun') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                run: makeRun({
+                  id: 'run-1',
+                  status: 'queued',
+                  decision: null,
+                  risk_score: null,
+                }),
+              }),
+              { status: 202 },
+            ),
+          );
+        }
+
+        return Promise.resolve(new Response('Not Found', { status: 404 }));
       }),
-      makeRun({
-        id: 'r2',
-        invoice_number_norm: null,
-        invoice_total_cents: null,
-        risk_score: null,
-        created_at: '2026-11-28T11:00:00.000Z',
-      }),
-      makeRun({
-        id: 'r3',
-        invoice_number_norm: 'INV100',
-        invoice_total_cents: 250_000,
-        risk_score: 10,
-        created_at: '2026-11-28T09:00:00.000Z',
-      }),
-    ];
-
-    const byAmountDesc = sortRunsOnPage(items, 'invoice_total_cents', 'desc');
-    expect(byAmountDesc.map((r) => r.id)).toEqual(['r3', 'r1', 'r2']);
-
-    const byAmountAsc = sortRunsOnPage(items, 'invoice_total_cents', 'asc');
-    expect(byAmountAsc.map((r) => r.id)).toEqual(['r1', 'r3', 'r2']);
-
-    const byInvAsc = sortRunsOnPage(items, 'invoice_number', 'asc');
-    expect(byInvAsc.map((r) => r.id)).toEqual(['r3', 'r1', 'r2']);
-
-    const byRiskDesc = sortRunsOnPage(items, 'risk_score', 'desc');
-    expect(byRiskDesc.map((r) => r.id)).toEqual(['r1', 'r3', 'r2']);
-
-    const byDecisionAsc = sortRunsOnPage(
-      [
-        makeRun({ id: 'd1', decision: 'Reject' }),
-        makeRun({ id: 'd2', decision: null, status: 'failed' }),
-        makeRun({ id: 'd3', decision: 'Approve' }),
-      ],
-      'decision',
-      'asc',
     );
-    expect(byDecisionAsc.map((r) => r.id)).toEqual(['d3', 'd1', 'd2']);
+
+    const list = await fetchRuns({
+      sortBy: 'invoice_total_cents',
+      sortDir: 'desc',
+      page: 1,
+      pageSize: 20,
+    });
+    expect(list.items[0]?.id).toBe('run-sorted-1');
+    expect(requestedUrls[0]).toContain('sortBy=invoice_total_cents');
+    expect(requestedUrls[0]).toContain('sortDir=desc');
+
+    const rerun = await rerunInvoiceRun('run-1');
+    expect(rerun.id).toBe('run-1');
+    expect(rerun.status).toBe('queued');
+    expect(fetchCalls[1]).toEqual({
+      url: '/api/runs/run-1/rerun',
+      method: 'POST',
+      csrfHeader: 'csrf-test-token',
+    });
   });
 
   it('validates collection contracts and SSE failure/skip stage sequences cleanly', () => {
@@ -392,7 +476,7 @@ describe('Client lib utilities', () => {
       overrides: Partial<PurchaseOrderWithBalance>,
     ): PurchaseOrderWithBalance => ({
       id: 'PO-1',
-      vendor_id: 'VND-001',
+      vendor_id: 'VND001',
       vendor_name: 'Northstar',
       currency: 'USD',
       line_items: [],
@@ -444,6 +528,183 @@ describe('Client lib utilities', () => {
     );
 
     expect(summary.openActivePos.map((p) => p.id)).toEqual(['PO-OPEN-OK', 'PO-OPEN-OVERRUN']);
+
+    const triaged = sortOpenPosForDashboard([
+      basePo({
+        id: 'PO-UNBILLED-LATER',
+        valid_until: '2026-12-30',
+        billed_cents: 0,
+        remaining_balance_cents: 100_000,
+      }),
+      basePo({
+        id: 'PO-PARTIAL-SOON',
+        valid_until: '2026-12-05',
+        billed_cents: 25_000,
+        remaining_balance_cents: 75_000,
+      }),
+      basePo({
+        id: 'PO-SETTLED-READY',
+        valid_until: '2026-12-20',
+        billed_cents: 100_000,
+        remaining_balance_cents: 0,
+      }),
+      basePo({
+        id: 'PO-UNBILLED-SOON',
+        valid_until: '2026-12-01',
+        billed_cents: 0,
+        remaining_balance_cents: 100_000,
+      }),
+    ]);
+    expect(triaged.map((p) => p.id)).toEqual([
+      'PO-SETTLED-READY',
+      'PO-PARTIAL-SOON',
+      'PO-UNBILLED-SOON',
+      'PO-UNBILLED-LATER',
+    ]);
+
+    // Orthogonal PO operational flags, billing buckets, and needsAction triage
+    const closedPastExpiry = getPoOperationalStatus(
+      basePo({
+        status: 'closed',
+        valid_until: '2026-01-01',
+        total_cents: 100_000,
+        billed_cents: 120_000,
+        remaining_balance_cents: -20_000,
+      }),
+      '2026-11-28',
+    );
+    expect(closedPastExpiry.isClosed).toBe(true);
+    expect(closedPastExpiry.isExpired).toBe(false);
+    expect(closedPastExpiry.isOverbilled).toBe(false);
+    expect(closedPastExpiry.isSettledOpen).toBe(false);
+    expect(closedPastExpiry.needsAction).toBe(false);
+    expect(closedPastExpiry.billingBucket).toBe('settled');
+    expect(closedPastExpiry.barClassName).toBe('bg-blue-600');
+
+    const closedUnbilled = getPoOperationalStatus(
+      basePo({
+        status: 'closed',
+        valid_until: '2027-12-31',
+        total_cents: 100_000,
+        billed_cents: 0,
+        remaining_balance_cents: 100_000,
+      }),
+      '2026-11-28',
+    );
+    expect(closedUnbilled.isClosed).toBe(true);
+    expect(closedUnbilled.needsAction).toBe(false);
+    expect(closedUnbilled.billingBucket).toBe('unbilled');
+
+    const openOverbilledExpired = getPoOperationalStatus(
+      basePo({
+        status: 'open',
+        valid_until: '2026-01-01',
+        total_cents: 100_000,
+        billed_cents: 106_000,
+        remaining_balance_cents: -6_000,
+      }),
+      '2026-11-28',
+    );
+    expect(openOverbilledExpired.isClosed).toBe(false);
+    expect(openOverbilledExpired.isOverbilled).toBe(true);
+    expect(openOverbilledExpired.isExpired).toBe(true);
+    expect(openOverbilledExpired.isSettledOpen).toBe(false);
+    expect(openOverbilledExpired.needsAction).toBe(true);
+    expect(openOverbilledExpired.billingBucket).toBe('settled');
+    expect(openOverbilledExpired.percentBilled).toBe(106);
+    expect(openOverbilledExpired.barClassName).toBe('bg-rose-600');
+
+    const openOverbilledCurrent = getPoOperationalStatus(
+      basePo({
+        status: 'open',
+        valid_until: '2027-12-31',
+        total_cents: 100_000,
+        billed_cents: 105_000,
+        remaining_balance_cents: -5_000,
+      }),
+      '2026-11-28',
+    );
+    expect(openOverbilledCurrent.isOverbilled).toBe(true);
+    expect(openOverbilledCurrent.isExpired).toBe(false);
+    expect(openOverbilledCurrent.needsAction).toBe(true);
+    expect(openOverbilledCurrent.billingBucket).toBe('settled');
+    expect(openOverbilledCurrent.barClassName).toBe('bg-rose-600');
+
+    const openSettledCurrent = getPoOperationalStatus(
+      basePo({
+        status: 'open',
+        valid_until: '2027-12-31',
+        total_cents: 100_000,
+        billed_cents: 100_000,
+        remaining_balance_cents: 0,
+      }),
+      '2026-11-28',
+    );
+    expect(openSettledCurrent.isClosed).toBe(false);
+    expect(openSettledCurrent.isSettledOpen).toBe(true);
+    expect(openSettledCurrent.isExpired).toBe(false);
+    expect(openSettledCurrent.isOverbilled).toBe(false);
+    expect(openSettledCurrent.needsAction).toBe(true);
+    expect(openSettledCurrent.billingBucket).toBe('settled');
+    expect(openSettledCurrent.percentBilled).toBe(100);
+    expect(openSettledCurrent.barClassName).toBe('bg-amber-500');
+
+    const openExpiredWithRemaining = getPoOperationalStatus(
+      basePo({
+        status: 'open',
+        valid_until: '2026-11-27',
+        total_cents: 100_000,
+        billed_cents: 40_000,
+        remaining_balance_cents: 60_000,
+      }),
+      '2026-11-28',
+    );
+    expect(openExpiredWithRemaining.isClosed).toBe(false);
+    expect(openExpiredWithRemaining.isExpired).toBe(true);
+    expect(openExpiredWithRemaining.isOverbilled).toBe(false);
+    expect(openExpiredWithRemaining.isSettledOpen).toBe(false);
+    expect(openExpiredWithRemaining.needsAction).toBe(true);
+    expect(openExpiredWithRemaining.billingBucket).toBe('partial');
+    expect(openExpiredWithRemaining.percentBilled).toBe(40);
+    expect(openExpiredWithRemaining.barClassName).toBe('bg-blue-600');
+
+    const openPartiallyBilled = getPoOperationalStatus(
+      basePo({
+        status: 'open',
+        valid_until: '2026-11-28',
+        total_cents: 100_000,
+        billed_cents: 40_000,
+        remaining_balance_cents: 60_000,
+      }),
+      '2026-11-28',
+    );
+    expect(openPartiallyBilled.isClosed).toBe(false);
+    expect(openPartiallyBilled.isExpired).toBe(false);
+    expect(openPartiallyBilled.isOverbilled).toBe(false);
+    expect(openPartiallyBilled.isSettledOpen).toBe(false);
+    expect(openPartiallyBilled.needsAction).toBe(false);
+    expect(openPartiallyBilled.billingBucket).toBe('partial');
+    expect(openPartiallyBilled.percentBilled).toBe(40);
+    expect(openPartiallyBilled.barClassName).toBe('bg-blue-600');
+
+    const openUnbilled = getPoOperationalStatus(
+      basePo({
+        status: 'open',
+        valid_until: '2027-12-31',
+        total_cents: 100_000,
+        billed_cents: 0,
+        remaining_balance_cents: 100_000,
+      }),
+      '2026-11-28',
+    );
+    expect(openUnbilled.isClosed).toBe(false);
+    expect(openUnbilled.isExpired).toBe(false);
+    expect(openUnbilled.isOverbilled).toBe(false);
+    expect(openUnbilled.isSettledOpen).toBe(false);
+    expect(openUnbilled.needsAction).toBe(false);
+    expect(openUnbilled.billingBucket).toBe('unbilled');
+    expect(openUnbilled.percentBilled).toBe(0);
+    expect(openUnbilled.barClassName).toBe('bg-blue-600');
     expect(summary.expiredOpenCount).toBe(1);
     expect(summary.closedCount).toBe(1);
     expect(summary.byCurrency).toEqual([
@@ -521,9 +782,15 @@ describe('Client lib utilities', () => {
     expect(
       buildCreateVendorPayload({ ...emptyVendor, name: 'Valid Vendor', status: 'approved' }, false),
     ).toMatchObject({ ok: false });
+    expect(
+      buildCreateVendorPayload(
+        { ...emptyVendor, name: 'Valid Vendor', status: 'approved', taxId: '12' },
+        false,
+      ),
+    ).toMatchObject({ ok: false });
 
     const validBlocked = buildCreateVendorPayload(
-      { name: 'Blocked Vendor Co', aliases: ['Alias One'], taxId: '', status: 'blocked' },
+      { name: 'Blocked Vendor Co', aliases: ['Alias One'], taxId: '12', status: 'blocked' },
       false,
     );
     expect(validBlocked.ok).toBe(true);
@@ -532,11 +799,11 @@ describe('Client lib utilities', () => {
     }
 
     const simErr = new ApiClientError(409, 'SIMILAR_VENDOR', 'Similar', {
-      closest_vendor: { id: 'VND-001', name: 'Northstar', status: 'approved' },
+      closest_vendor: { id: 'VND001', name: 'Northstar', status: 'approved' },
       score: 0.91,
       matched_via: 'name',
     });
-    expect(parseSimilarVendorConflict(simErr)?.closest_vendor.id).toBe('VND-001');
+    expect(parseSimilarVendorConflict(simErr)?.closest_vendor.id).toBe('VND001');
     expect(parseSimilarVendorConflict(new ApiClientError(409, 'VENDOR_CONFLICT', 'Dup'))).toBeNull();
 
     // PO draft initialization never pre-selects vendor and keeps ambiguous dates / missing tax blank
@@ -596,7 +863,7 @@ describe('Client lib utilities', () => {
     expect(buildCreatePoPayload(form).ok).toBe(false);
     const completeForm = {
       ...form,
-      vendorId: 'VND-001',
+      vendorId: 'VND001',
       validFrom: '2026-06-01',
       validUntil: '2027-06-01',
       taxAmount: '0.00',
@@ -717,7 +984,7 @@ describe('Client lib utilities', () => {
         outcome: 'found',
         po: {
           id: 'PO-2026-1001',
-          vendor_id: 'VND-001',
+          vendor_id: 'VND001',
           currency: 'USD',
           line_items: [
             {
@@ -819,5 +1086,286 @@ describe('Client lib utilities', () => {
     // Normal data endpoint 401 still invokes unauthorizedHandler to re-lock when site auth expires
     await expect(fetchVendors()).rejects.toMatchObject({ status: 401 });
     expect(unauthorizedCalls).toBe(1);
+  });
+
+  it('validates partial vendor updates and dispatches PATCH /api/vendors/:id and PATCH /api/purchase-orders/:id', async () => {
+    const existingVendor: Vendor = {
+      id: 'VND010',
+      name: 'Boreal Thermal Systems LLC',
+      normalized_name: 'boreal thermal systems',
+      aliases: ['Boreal Thermal'],
+      tax_id: '47-1920455',
+      status: 'approved',
+      created_at: '2026-01-10T00:00:00.000Z',
+    };
+
+    const formFromExisting = createVendorFormStateFromVendor(existingVendor);
+    expect(buildUpdateVendorPayload(formFromExisting, existingVendor)).toMatchObject({
+      ok: false,
+    });
+
+    const missingTaxApproval = buildUpdateVendorPayload({
+      status: 'approved',
+      tax_id: null,
+    });
+    expect(missingTaxApproval).toMatchObject({ ok: false });
+
+    const validPartialUpdate = buildUpdateVendorPayload(
+      {
+        ...formFromExisting,
+        name: 'Boreal Thermal Systems Inc',
+        aliases: [{ key: generateStableRowKey('alias'), value: 'Boreal Thermal' }],
+        taxId: '12',
+        status: 'blocked',
+      },
+      existingVendor,
+    );
+    expect(validPartialUpdate.ok).toBe(true);
+    if (validPartialUpdate.ok) {
+      expect(validPartialUpdate.payload).toEqual({
+        name: 'Boreal Thermal Systems Inc',
+        status: 'blocked',
+      });
+    }
+
+    const blockOnlyUpdate = buildUpdateVendorPayload(
+      {
+        ...formFromExisting,
+        taxId: '12',
+        status: 'blocked',
+      },
+      existingVendor,
+    );
+    expect(blockOnlyUpdate.ok).toBe(true);
+    if (blockOnlyUpdate.ok) {
+      expect(blockOnlyUpdate.payload).toEqual({ status: 'blocked' });
+    }
+
+    const patchCalls: Array<{
+      url: string;
+      method: string;
+      csrfHeader: string | null;
+      body: string | null;
+    }> = [];
+    setActiveCsrfToken('csrf-phase3-token');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const headers = new Headers(init?.headers);
+        patchCalls.push({
+          url,
+          method: init?.method ?? 'GET',
+          csrfHeader: headers.get('X-CSRF-Token'),
+          body: typeof init?.body === 'string' ? init.body : null,
+        });
+
+        if (url === '/api/vendors/VND010') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                vendor: {
+                  ...existingVendor,
+                  name: 'Boreal Thermal Systems Inc',
+                  status: 'blocked',
+                },
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+
+        if (url === '/api/purchase-orders/PO-2026-3501') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                purchase_order: {
+                  id: 'PO-2026-3501',
+                  vendor_id: 'VND010',
+                  vendor_name: 'Boreal Thermal Systems Inc',
+                  currency: 'USD',
+                  subtotal_cents: 100_000,
+                  tax_cents: 0,
+                  total_cents: 100_000,
+                  valid_from: '2026-01-01',
+                  valid_until: '2026-12-31',
+                  status: 'closed',
+                  created_at: '2026-01-10T00:00:00.000Z',
+                  line_items: [],
+                  billed_cents: 25_000,
+                  remaining_balance_cents: 75_000,
+                  line_balances: [],
+                },
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+
+        return Promise.resolve(new Response('Not Found', { status: 404 }));
+      }),
+    );
+
+    const updatedVendorRes = await updateVendor('VND010', {
+      name: 'Boreal Thermal Systems Inc',
+      status: 'blocked',
+    });
+    expect(updatedVendorRes.vendor.status).toBe('blocked');
+
+    const updatedPoRes = await updatePurchaseOrder('PO-2026-3501', {
+      status: 'closed',
+    });
+    expect(updatedPoRes.purchase_order.status).toBe('closed');
+
+    expect(patchCalls).toEqual([
+      {
+        url: '/api/vendors/VND010',
+        method: 'PATCH',
+        csrfHeader: 'csrf-phase3-token',
+        body: JSON.stringify({ name: 'Boreal Thermal Systems Inc', status: 'blocked' }),
+      },
+      {
+        url: '/api/purchase-orders/PO-2026-3501',
+        method: 'PATCH',
+        csrfHeader: 'csrf-phase3-token',
+        body: JSON.stringify({ status: 'closed' }),
+      },
+    ]);
+  });
+
+  it('fetches and updates settings via GET/PATCH /api/settings and notifies reactive subscribers on invalidateResource', async () => {
+    const settingsListenersCalls = { settings: 0, vendors: 0, all: 0 };
+    const unsubSettings = subscribeResourceInvalidation('settings', () => {
+      settingsListenersCalls.settings += 1;
+    });
+    const unsubVendors = subscribeResourceInvalidation('vendors', () => {
+      settingsListenersCalls.vendors += 1;
+    });
+    const unsubAll = subscribeResourceInvalidation('*', () => {
+      settingsListenersCalls.all += 1;
+    });
+
+    try {
+      invalidateResource('vendors');
+      expect(settingsListenersCalls).toEqual({ settings: 0, vendors: 1, all: 1 });
+
+      invalidateResource();
+      expect(settingsListenersCalls).toEqual({ settings: 1, vendors: 2, all: 2 });
+
+      const baseSettings = {
+        tolerance_bps: 200,
+        tax_rounding_tolerance_cents: 1,
+        duplicate_window_days: 90,
+        low_confidence_threshold: 0.7,
+        vendor_match_probable_threshold: 0.85,
+        vendor_match_lookalike_threshold: 0.65,
+        vendor_match_ambiguity_margin: 0.08,
+        tax_id_warn_distance: 1,
+        max_upload_size_mb: 10,
+        max_pages: 10,
+      };
+      const updatedSettings = {
+        ...baseSettings,
+        tolerance_bps: 350,
+        max_pages: 25,
+      };
+
+      const fetchLog: Array<{ url: string; method: string; csrfHeader: string | null }> = [];
+      setActiveCsrfToken('csrf-settings-token');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: string | URL, init?: RequestInit) => {
+          const url = String(input);
+          const method = init?.method ?? 'GET';
+          const headers = new Headers(init?.headers);
+          fetchLog.push({
+            url,
+            method,
+            csrfHeader: headers.get('X-CSRF-Token'),
+          });
+
+          if (url === '/api/settings' && method === 'GET') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ settings: baseSettings }), { status: 200 }),
+            );
+          }
+          if (url === '/api/settings' && method === 'PATCH') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ settings: updatedSettings }), { status: 200 }),
+            );
+          }
+          return Promise.resolve(new Response('Not Found', { status: 404 }));
+        }),
+      );
+
+      const loaded = await fetchSettings();
+      expect(loaded.tolerance_bps).toBe(200);
+      expect(settingsListenersCalls).toEqual({ settings: 1, vendors: 2, all: 2 });
+
+      const patched = await updateSettings({ tolerance_bps: 350, max_pages: 25 });
+      expect(patched.tolerance_bps).toBe(350);
+      expect(patched.max_pages).toBe(25);
+      expect(settingsListenersCalls).toEqual({ settings: 2, vendors: 2, all: 3 });
+
+      expect(fetchLog).toEqual([
+        { url: '/api/settings', method: 'GET', csrfHeader: null },
+        { url: '/api/settings', method: 'PATCH', csrfHeader: 'csrf-settings-token' },
+      ]);
+    } finally {
+      unsubSettings();
+      unsubVendors();
+      unsubAll();
+    }
+
+    // Unsubscribed listeners no longer fire
+    invalidateResource('settings');
+    expect(settingsListenersCalls).toEqual({ settings: 2, vendors: 2, all: 3 });
+  });
+
+  it('sends DELETE /api/vendors/:id with X-CSRF-Token and notifies vendors subscribers', async () => {
+    let vendorInvalidations = 0;
+    const unsub = subscribeResourceInvalidation('vendors', () => {
+      vendorInvalidations += 1;
+    });
+    setActiveCsrfToken('csrf-delete-vendor');
+
+    const calls: Array<{ url: string; method: string; csrfHeader: string | null }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const headers = new Headers(init?.headers);
+        calls.push({
+          url,
+          method: init?.method ?? 'GET',
+          csrfHeader: headers.get('X-CSRF-Token'),
+        });
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              id: 'VND099',
+            }),
+            { status: 200 },
+          ),
+        );
+      }),
+    );
+
+    try {
+      const deleted = await deleteVendor('VND099');
+      expect(deleted).toEqual({ ok: true, id: 'VND099' });
+      expect(vendorInvalidations).toBe(1);
+      expect(calls).toEqual([
+        {
+          url: '/api/vendors/VND099',
+          method: 'DELETE',
+          csrfHeader: 'csrf-delete-vendor',
+        },
+      ]);
+    } finally {
+      unsub();
+    }
   });
 });

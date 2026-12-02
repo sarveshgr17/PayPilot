@@ -4,7 +4,7 @@ interface ModalDialogProps {
   open: boolean;
   title: string;
   onClose: () => void;
-  size?: 'md' | 'lg' | 'xl';
+  size?: 'md' | 'lg' | 'xl' | 'full';
   preventClose?: boolean;
   children: ReactNode;
 }
@@ -13,6 +13,7 @@ const SIZE_CLASSES: Readonly<Record<NonNullable<ModalDialogProps['size']>, strin
   md: 'max-w-md',
   lg: 'max-w-2xl',
   xl: 'max-w-4xl',
+  full: 'max-w-6xl w-[95vw]',
 };
 
 export function ModalDialog({
@@ -41,10 +42,10 @@ export function ModalDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="paypilot-modal-title"
+      aria-labelledby="volt-modal-title"
       onClick={(e) => {
         if (!preventClose && e.target === e.currentTarget) {
           onClose();
@@ -52,17 +53,17 @@ export function ModalDialog({
       }}
     >
       <div
-        className={`flex max-h-[90vh] w-full flex-col rounded-lg border border-slate-200 bg-white shadow-lg ${SIZE_CLASSES[size]}`}
+        className={`flex max-h-[90vh] w-full flex-col rounded-xl border border-slate-200 bg-white shadow-xl ${SIZE_CLASSES[size]}`}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <h2 id="paypilot-modal-title" className="text-sm font-semibold text-slate-900">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
+          <h2 id="volt-modal-title" className="text-sm font-semibold text-slate-900">
             {title}
           </h2>
           <button
             type="button"
             disabled={preventClose}
             onClick={onClose}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-40"
             aria-label="Close dialog"
           >
             <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">

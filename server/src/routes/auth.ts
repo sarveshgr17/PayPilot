@@ -3,7 +3,7 @@ import {
   AuthLoginRequestSchema,
   AuthLogoutResponseSchema,
   AuthSessionResponseSchema,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   clearAuthCookies,
   generateRandomTokenHex,
@@ -172,7 +172,7 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
 
     const parsed = AuthLoginRequestSchema.safeParse(req.body);
     if (!parsed.success) {
-      sendApiError(res, 400, 'INVALID_REQUEST', 'Enter the access secret to unlock PayPilot');
+      sendApiError(res, 400, 'INVALID_REQUEST', 'Enter the access secret to unlock VOLT');
       return;
     }
 

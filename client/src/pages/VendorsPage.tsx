@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { Vendor } from '@paypilot/shared';
 import { fetchVendors } from '../lib/api';
 import { useAsyncResource } from '../lib/useAsyncResource';
 import { PageHeader } from '../components/common/PageHeader';
@@ -16,15 +15,16 @@ export function VendorsPage({ resetNonce }: VendorsPageProps) {
     fetchVendors,
     'Could not load vendors',
     resetNonce,
+    { cacheKey: 'vendors' },
   );
   const [addOpen, setAddOpen] = useState(false);
-  const [createdVendor, setCreatedVendor] = useState<Vendor | null>(null);
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   const addButton = (
     <button
       type="button"
       onClick={() => setAddOpen(true)}
-      className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+      className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
     >
       Add vendor
     </button>
@@ -44,7 +44,9 @@ export function VendorsPage({ resetNonce }: VendorsPageProps) {
           open={addOpen}
           onClose={() => setAddOpen(false)}
           onCreated={(vendor) => {
-            setCreatedVendor(vendor);
+            setStatusBanner(
+              `Vendor ${vendor.name} (${vendor.id}) registered as ${vendor.status}.`,
+            );
             reload();
           }}
         />
@@ -62,39 +64,55 @@ export function VendorsPage({ resetNonce }: VendorsPageProps) {
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Vendors"
-        description="Approved and blocked supplier directory"
-        actions={addButton}
-      />
+    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0">
+      <div className="shrink-0 space-y-4">
+        <PageHeader
+          title="Vendors"
+          description="Approved and blocked supplier directory"
+          actions={addButton}
+        />
 
-      {createdVendor ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900"
-        >
-          <span>
-            Vendor <strong>{createdVendor.name}</strong> ({createdVendor.id}) registered as{' '}
-            {createdVendor.status}.
-          </span>
-          <button
-            type="button"
-            onClick={() => setCreatedVendor(null)}
-            className="font-medium text-emerald-800 underline hover:text-emerald-950"
+        {statusBanner ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900"
           >
-            Dismiss
-          </button>
-        </div>
-      ) : null}
+            <span>{statusBanner}</span>
+            <button
+              type="button"
+              onClick={() => setStatusBanner(null)}
+              className="font-medium text-emerald-800 underline hover:text-emerald-950"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+      </div>
 
-      <VendorsTableCard vendors={data.items} />
+      <VendorsTableCard
+        fillHeight
+        vendors={data.items}
+        onUpdated={(vendor) => {
+          setStatusBanner(`Vendor ${vendor.name} (${vendor.id}) updated (${vendor.status}).`);
+          reload();
+        }}
+        onDeleted={(vendor) => {
+          setStatusBanner(`Vendor ${vendor.name} (${vendor.id}) removed from directory.`);
+          reload();
+        }}
+        onBatchAction={(message) => {
+          setStatusBanner(message);
+          reload();
+        }}
+      />
 
       <AddVendorModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
         onCreated={(vendor) => {
-          setCreatedVendor(vendor);
+          setStatusBanner(
+            `Vendor ${vendor.name} (${vendor.id}) registered as ${vendor.status}.`,
+          );
           reload();
         }}
       />

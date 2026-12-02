@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ApiError } from '@google/genai';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ExtractedInvoice } from '@paypilot/shared';
+import type { ExtractedInvoice } from '@volt/shared';
 import { loadEnv } from '../config/env.js';
 import {
   buildExplanationPrompt,
@@ -66,7 +66,7 @@ describe('Gemini extraction, retry, and explanation services', () => {
   const dbs: SqliteDb[] = [];
 
   function createSeededDb(): SqliteDb {
-    const dir = mkdtempSync(path.join(tmpdir(), 'paypilot-p4-gemini-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'volt-p4-gemini-'));
     tempDirs.push(dir);
     const db = openDatabase(path.join(dir, 'app.db'));
     dbs.push(db);
@@ -317,7 +317,7 @@ describe('Gemini extraction, retry, and explanation services', () => {
         score: 0.75,
         candidates: [
           {
-            vendor_id: 'VND-007',
+            vendor_id: 'VND007',
             vendor_name: 'Horizon Semiconductor Supply Inc',
             status: 'approved' as const,
             score: 0.75,
@@ -400,7 +400,7 @@ describe('Gemini extraction, retry, and explanation services', () => {
     expect(resFallback.explanation).toContain('$500.00');
     expect(resFallback.explanation).not.toContain('cumulative_billing');
     expect(resFallback.explanation).not.toContain('required_fields');
-    expect(resFallback.explanation).not.toContain('VND-007');
+    expect(resFallback.explanation).not.toContain('VND007');
     expect(resFallback.explanation).not.toMatch(/risk score/i);
 
     const directText = buildFallbackExplanation(lookalikeCtx);
@@ -430,7 +430,7 @@ describe('Gemini extraction, retry, and explanation services', () => {
   }
 
   function setupServerDb(envOverrides: Record<string, string> = {}) {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-gemini-retry-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-gemini-retry-'));
     tempDirs.push(tempDir);
     const uploadDir = path.join(tempDir, 'uploads');
     mkdirSync(uploadDir, { recursive: true });

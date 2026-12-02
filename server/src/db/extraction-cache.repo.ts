@@ -2,7 +2,7 @@ import {
   ExtractionCacheEntrySchema,
   ExtractedInvoiceSchema,
   type ExtractionCacheEntry,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from './connection.js';
 
 interface ExtractionCacheRow {

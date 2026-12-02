@@ -1,4 +1,4 @@
-import { ExtractedPurchaseOrderSchema } from '@paypilot/shared';
+import { ExtractedPurchaseOrderSchema } from '@volt/shared';
 import { z } from 'zod';
 
 export const PO_EXTRACTION_VERSION = 'po-v1';

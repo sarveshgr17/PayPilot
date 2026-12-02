@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   GroundTruthEntrySchema,
   type ExtractedInvoice,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { loadEnv, REPO_ROOT } from '../config/env.js';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
 import { runMigrations } from '../db/migrations.js';
@@ -67,7 +67,7 @@ describe('Pipeline orchestration, intake failures, concurrency, and recovery', (
   const dbs: SqliteDb[] = [];
 
   function setupTestEnv() {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-p4-pipe-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-p4-pipe-'));
     tempDirs.push(tempDir);
     const uploadDir = path.join(tempDir, 'uploads');
     const env = loadEnv({

@@ -1,8 +1,8 @@
-# PayPilot
+# VOLT
 
-**AI-assisted Accounts Payable invoice processing, with deterministic business decisions.**
+**Vendor Operations and Ledger Tracker — AI-assisted Accounts Payable invoice processing with deterministic business decisions.**
 
-PayPilot is a full-stack invoice-processing workbench. It accepts supplier invoices as PDFs, extracts invoice data with Google Gemini, validates the extracted information, matches vendors and purchase orders, evaluates business rules, and presents an auditable processing result.
+VOLT is a full-stack invoice-processing workbench. It accepts supplier invoices as PDFs, extracts invoice data with Google Gemini, validates the extracted information, matches vendors and purchase orders, evaluates business rules, and presents an auditable processing result.
 
 > **Core principle: Gemini reads and explains; deterministic TypeScript decides.**
 
@@ -17,9 +17,9 @@ Gemini handles document extraction and plain-English explanations. Normalisation
 | [docs/api.md](./docs/api.md)                       | API endpoint reference                             |
 | [docs/deployment.md](./docs/deployment.md)         | Deployment and operational guidance                |
 
-## What PayPilot does
+## What VOLT does
 
-PayPilot helps an Accounts Payable operator review supplier invoices against known vendor and purchase-order records. It combines AI-assisted document reading with deterministic validation and an auditable processing pipeline.
+VOLT helps an Accounts Payable operator review supplier invoices against known vendor and purchase-order records. It combines AI-assisted document reading with deterministic validation and an auditable processing pipeline.
 
 ### Key features
 
@@ -61,15 +61,15 @@ The product specification may describe capabilities that are not yet implemented
 | Frontend             | React 19, React Router 7, Tailwind CSS v4, Vite 8           |
 | Tests                | Vitest                                                      |
 
-The repository is an npm-workspace monorepo with three packages: `shared`, `server`, and `client`.
+The repository is an npm-workspace monorepo (`volt`) with three workspace packages: `@volt/shared` (`shared/`), `@volt/server` (`server/`), and `@volt/client` (`client/`).
 
 ## Architecture overview
 
 | Component | Responsibility                                                                                            |
 | --------- | --------------------------------------------------------------------------------------------------------- |
-| `shared/` | Shared Zod schemas, TypeScript contracts, pipeline stage names, and helpers.                              |
-| `server/` | Express API, SQLite access, PDF intake, Gemini services, pipeline orchestration, rules, and SSE delivery. |
-| `client/` | React workbench, API client, EventSource integration, and UI components.                                  |
+| `@volt/shared` (`shared/`) | Shared Zod schemas, TypeScript contracts, pipeline stage names, and helpers.                              |
+| `@volt/server` (`server/`) | Express API, SQLite access, PDF intake, Gemini services, pipeline orchestration, rules, and SSE delivery. |
+| `@volt/client` (`client/`) | React workbench, API client, EventSource integration, and UI components.                                  |
 | SQLite    | Persistent run state, stage audit logs, reference data, settings, and extraction cache.                   |
 | Gemini    | Invoice field extraction and plain-English explanation generation.                                        |
 
@@ -120,7 +120,7 @@ See [docs/business-rules.md](./docs/business-rules.md) for the rule catalogue, s
 
 ```bash
 git clone <repository-url>
-cd PayPilot
+cd VOLT
 npm ci
 ```
 
@@ -165,7 +165,7 @@ The server validates environment variables through `EnvSchema` in `server/src/co
 | `APP_ACCESS_PASSWORD_ENABLED`       | No                                 | Unset (prod fail-closed)             | Controls website login protection (`"true"` locks the app behind `ADMIN_SECRET`; `"false"` opens the UI/API for public/recruitment demo without disabling `POST /api/demo/reset` auth).                    |
 | `DEMO_MODE`                         | No                                 | `false` (`.env.example` sets `true`) | When `true` in non-production (and no `ADMIN_RESET_SECRET` is set), allows unauthenticated `POST /api/demo/reset`. Ignored in `production` unless `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE=true`.                |
 | `ALLOW_UNSAFE_PRODUCTION_DEMO_MODE` | No                                 | `false`                              | Explicit non-recommended opt-in for unauthenticated demo resets in `NODE_ENV=production` (when `ADMIN_RESET_SECRET` is unset).                                                                             |
-| `ADMIN_SECRET`                      | Required when site lock is enabled | —                                    | Shared secret used to unlock PayPilot when site login is active (`POST /api/auth/login` `HttpOnly` session cookie or `Authorization: Bearer`) and fallback secret for `POST /api/demo/reset`.              |
+| `ADMIN_SECRET`                      | Required when site lock is enabled | —                                    | Shared secret used to unlock VOLT when site login is active (`POST /api/auth/login` `HttpOnly` session cookie or `Authorization: Bearer`) and fallback secret for `POST /api/demo/reset`.              |
 | `ADMIN_RESET_SECRET`                | Recommended in production          | —                                    | Independent administrator secret protecting `POST /api/demo/reset` (`Authorization: Bearer`). Enforced in production even when `APP_ACCESS_PASSWORD_ENABLED=false`; falls back to `ADMIN_SECRET` if unset. |
 | `TRUST_PROXY`                       | When behind a reverse proxy        | `false`                              | Express `trust proxy` setting (`false`, `true`, hop count e.g. `1`, or subnet) for rate-limiting real client IPs behind a proxy.                                                                           |
 
@@ -227,7 +227,7 @@ Invoice submission, vendor/PO onboarding, and demo reset are rate-limited per so
 
 ## Data model
 
-PayPilot uses SQLite in WAL mode with foreign-key enforcement. Database migrations run transactionally during server startup.
+VOLT uses SQLite in WAL mode with foreign-key enforcement. Database migrations run transactionally during server startup.
 
 | Table              | Purpose                                                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------ |
@@ -320,7 +320,7 @@ For intended product behaviour, including deferred scope, consult [spec.md](./sp
 ## Repository structure
 
 ```text
-PayPilot/
+VOLT/
 ├── .env.example                 # Environment-variable template
 ├── .nvmrc                       # Node.js major version pin (24)
 ├── DEMO.md                      # Presenter walkthrough
@@ -346,4 +346,4 @@ PayPilot/
 
 ## Project status
 
-PayPilot has an implemented invoice-processing workflow, a React workbench, bundled demo scenarios, and an automated verification suite. The repository also includes a deployment configuration. Demo readiness and production readiness are different milestones: validate the end-to-end workflow against the target Gemini project and confirm persistence, recovery, security controls, and operations in the hosting environment before onboarding real users or invoices.
+VOLT has an implemented invoice-processing workflow, a React workbench, bundled demo scenarios, and an automated verification suite. The repository also includes a deployment configuration. Demo readiness and production readiness are different milestones: validate the end-to-end workflow against the target Gemini project and confirm persistence, recovery, security controls, and operations in the hosting environment before onboarding real users or invoices.

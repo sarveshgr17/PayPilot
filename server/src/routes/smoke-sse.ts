@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { SmokeSseEventSchema, type SmokeSseEvent } from '@paypilot/shared';
+import { SmokeSseEventSchema, type SmokeSseEvent } from '@volt/shared';
 
 const SMOKE_STEPS: ReadonlyArray<{
   step: number;

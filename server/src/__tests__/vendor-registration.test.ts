@@ -24,7 +24,7 @@ const openServers: TestHttpServer[] = [];
 const tempDirs: string[] = [];
 
 async function startTestApp(options: CreateAppOptions = {}): Promise<TestHttpServer> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'paypilot-vendor-test-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'volt-vendor-test-'));
   tempDirs.push(dir);
   const dbPath = path.join(dir, 'test.db');
   const uploadDir = path.join(dir, 'uploads');
@@ -86,7 +86,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        id: 'VND-999',
+        id: 'VND999',
         normalized_name: 'hijack',
         created_at: '1999-01-01T00:00:00.000Z',
         name: '  Kestrel Robotics Manufacturing, Inc.  ',
@@ -112,7 +112,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
         created_at: string;
       };
     };
-    expect(body1.vendor.id).toBe('VND-105');
+    expect(body1.vendor.id).toBe('VND105');
     expect(body1.vendor.name).toBe('Kestrel Robotics Manufacturing, Inc.');
     expect(body1.vendor.normalized_name).toBe('kestrel robotics manufacturing');
     // Strips own-name equivalent alias and deduplicates 'kestrel robotics' variants
@@ -133,7 +133,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
     });
     expect(res2.status).toBe(201);
     const body2 = (await res2.json()) as typeof body1;
-    expect(body2.vendor.id).toBe('VND-106');
+    expect(body2.vendor.id).toBe('VND106');
     expect(body2.vendor.tax_id).toBeNull();
     expect(body2.vendor.status).toBe('blocked');
 
@@ -141,15 +141,15 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
     const listRes = await fetch(`${srv.baseUrl}/api/vendors`);
     expect(listRes.status).toBe(200);
     const listBody = (await listRes.json()) as { items: Array<{ id: string }> };
-    expect(listBody.items.map((v) => v.id)).toContain('VND-105');
-    expect(listBody.items.map((v) => v.id)).toContain('VND-106');
+    expect(listBody.items.map((v) => v.id)).toContain('VND105');
+    expect(listBody.items.map((v) => v.id)).toContain('VND106');
 
     // Reopen SQLite file from disk -> persisted
     const reopened = openDatabase(srv.dbPath);
     try {
       const persisted = listVendors(reopened).map((v) => v.id);
-      expect(persisted).toContain('VND-105');
-      expect(persisted).toContain('VND-106');
+      expect(persisted).toContain('VND105');
+      expect(persisted).toContain('VND106');
     } finally {
       reopened.close();
     }
@@ -219,7 +219,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
   it('rejects exact name conflicts, alias conflicts, and duplicate tax IDs with HTTP 409 even when confirm_similar is true', async () => {
     const srv = await startTestApp();
 
-    // 1. Exact normalized name conflict against VND-001 ('Northstar Industrial Supply Inc')
+    // 1. Exact normalized name conflict against VND001 ('Northstar Industrial Supply Inc')
     const dupName = await fetch(`${srv.baseUrl}/api/vendors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -266,7 +266,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
       'VENDOR_CONFLICT',
     );
 
-    // 4. Duplicate normalized tax ID (against VND-001 '943827104')
+    // 4. Duplicate normalized tax ID (against VND001 '943827104')
     const dupTax = await fetch(`${srv.baseUrl}/api/vendors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -286,7 +286,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
   it('flags similar approved and blocked vendor names with HTTP 409 SIMILAR_VENDOR and allows explicit confirm_similar', async () => {
     const srv = await startTestApp();
 
-    // Very similar to blocked VND-008 ('Apex Counterfeit Trading LLC')
+    // Very similar to blocked VND008 ('Apex Counterfeit Trading LLC')
     const similarBlocked = await fetch(`${srv.baseUrl}/api/vendors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -304,7 +304,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
       };
     };
     expect(simBody.error.code).toBe('SIMILAR_VENDOR');
-    expect(simBody.error.details.closest_vendor.id).toBe('VND-008');
+    expect(simBody.error.details.closest_vendor.id).toBe('VND008');
     expect(simBody.error.details.closest_vendor.status).toBe('blocked');
     expect(simBody.error.details.score).toBeGreaterThan(0.8);
 
@@ -363,7 +363,7 @@ describe('V1.1 Vendor registration (POST /api/vendors)', () => {
     )
       .map((b) => b.vendor.id)
       .sort();
-    expect(createdIds).toEqual(['VND-105', 'VND-106', 'VND-107']);
+    expect(createdIds).toEqual(['VND105', 'VND106', 'VND107']);
 
     // Concurrent identical requests produce one 201 and one 409
     const dupRace = await Promise.all([

@@ -2,7 +2,7 @@ import type {
   CreatePurchaseOrderRequest,
   PoPrintedDiscrepancy,
   PurchaseOrderLineItem,
-} from '@paypilot/shared';
+} from '@volt/shared';
 
 export const PO_MAX_QUANTITY_DECIMALS = 4;
 export const PO_MAX_UNIT_PRICE_DECIMALS = 4;

@@ -1,4 +1,4 @@
-import type { PurchaseOrder, SettingsMap, Vendor } from '@paypilot/shared';
+import type { PurchaseOrder, SettingsMap, Vendor } from '@volt/shared';
 
 const SEED_CREATED_AT = '2026-01-01T00:00:00.000Z';
 
@@ -16,9 +16,9 @@ export const DEFAULT_SETTINGS: SettingsMap = {
 };
 
 export const SEED_VENDORS: ReadonlyArray<Vendor> = [
-  // Scenario vendors (VND-001..VND-007)
+  // Scenario vendors (VND001..VND007)
   {
-    id: 'VND-001',
+    id: 'VND001',
     name: 'Northstar Industrial Supply Inc',
     normalized_name: 'northstar industrial supply',
     aliases: ['Northstar Industrial', 'Northstar Supply Co'],
@@ -27,7 +27,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-002',
+    id: 'VND002',
     name: 'Cascade Precision Components LLC',
     normalized_name: 'cascade precision components',
     aliases: ['Cascade Precision'],
@@ -36,7 +36,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-003',
+    id: 'VND003',
     name: 'BlueRidge Packaging Solutions Corp',
     normalized_name: 'blueridge packaging solutions',
     aliases: ['BlueRidge Packaging'],
@@ -45,7 +45,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-004',
+    id: 'VND004',
     name: 'Summit Cloud Infrastructure Ltd',
     normalized_name: 'summit cloud infrastructure',
     aliases: ['Summit Cloud'],
@@ -54,7 +54,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-005',
+    id: 'VND005',
     name: 'Harborview Logistics Services Co',
     normalized_name: 'harborview logistics services',
     aliases: ['Harborview Logistics'],
@@ -63,7 +63,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-006',
+    id: 'VND006',
     name: 'Redwood Office Equipment Inc',
     normalized_name: 'redwood office equipment',
     aliases: ['Redwood Office'],
@@ -72,7 +72,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-007',
+    id: 'VND007',
     name: 'Horizon Semiconductor Supply Inc',
     normalized_name: 'horizon semiconductor supply',
     aliases: ['Horizon Semiconductor'],
@@ -83,7 +83,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
 
   // Additional reference vendors (blocked & unverified null tax ID)
   {
-    id: 'VND-008',
+    id: 'VND008',
     name: 'Apex Counterfeit Trading LLC',
     normalized_name: 'apex counterfeit trading',
     aliases: [],
@@ -92,7 +92,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-009',
+    id: 'VND009',
     name: 'Silverline Facilities Maintenance Corp',
     normalized_name: 'silverline facilities maintenance',
     aliases: ['Silverline Facilities'],
@@ -103,7 +103,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
 
   // Disjoint history vendors for pre-warmed seed runs
   {
-    id: 'VND-101',
+    id: 'VND101',
     name: 'Meridian Janitorial Partners Inc',
     normalized_name: 'meridian janitorial partners',
     aliases: ['Meridian Janitorial'],
@@ -112,7 +112,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-102',
+    id: 'VND102',
     name: 'Pacific Metro Telecom LLC',
     normalized_name: 'pacific metro telecom',
     aliases: ['Pacific Metro'],
@@ -121,7 +121,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-103',
+    id: 'VND103',
     name: 'Granite Safety Apparel Ltd',
     normalized_name: 'granite safety apparel',
     aliases: ['Granite Safety'],
@@ -130,7 +130,7 @@ export const SEED_VENDORS: ReadonlyArray<Vendor> = [
     created_at: SEED_CREATED_AT,
   },
   {
-    id: 'VND-104',
+    id: 'VND104',
     name: 'Crescent Analytical Labs Corp',
     normalized_name: 'crescent analytical labs',
     aliases: ['Crescent Labs'],
@@ -144,7 +144,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Scenario 1 (and Scenario 5 deliberate duplicate reuse per spec.md)
   {
     id: 'PO-2026-1001',
-    vendor_id: 'VND-001',
+    vendor_id: 'VND001',
     currency: 'USD',
     line_items: [
       {
@@ -174,7 +174,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Scenario 2: +1.5% Shipping & Handling ($30.00 on $2,000.00 PO)
   {
     id: 'PO-2026-1002',
-    vendor_id: 'VND-002',
+    vendor_id: 'VND002',
     currency: 'USD',
     line_items: [
       {
@@ -197,7 +197,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Scenario 3: Unit prices +6% above PO
   {
     id: 'PO-2026-1003',
-    vendor_id: 'VND-003',
+    vendor_id: 'VND003',
     currency: 'USD',
     line_items: [
       {
@@ -227,7 +227,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Scenarios 4a, 4b, 4c: 100 units at $100.00, tax-exempt ($10,000)
   {
     id: 'PO-2026-1004',
-    vendor_id: 'VND-004',
+    vendor_id: 'VND004',
     currency: 'USD',
     line_items: [
       {
@@ -250,7 +250,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Scenario 6: Vendor F / PO-2026-1005
   {
     id: 'PO-2026-1005',
-    vendor_id: 'VND-006',
+    vendor_id: 'VND006',
     currency: 'USD',
     line_items: [
       {
@@ -273,7 +273,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Scenario 7: Vendor E / PO-2026-1006
   {
     id: 'PO-2026-1006',
-    vendor_id: 'VND-005',
+    vendor_id: 'VND005',
     currency: 'USD',
     line_items: [
       {
@@ -296,7 +296,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Scenario 8: Vendor G / PO-2026-1007
   {
     id: 'PO-2026-1007',
-    vendor_id: 'VND-007',
+    vendor_id: 'VND007',
     currency: 'USD',
     line_items: [
       {
@@ -319,7 +319,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Reference: Closed PO
   {
     id: 'PO-2026-1008',
-    vendor_id: 'VND-009',
+    vendor_id: 'VND009',
     currency: 'USD',
     line_items: [
       {
@@ -342,7 +342,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Reference: Expired PO (valid_until in the past; expired is derived via asOf > valid_until)
   {
     id: 'PO-2026-1009',
-    vendor_id: 'VND-009',
+    vendor_id: 'VND009',
     currency: 'USD',
     line_items: [
       {
@@ -365,7 +365,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   // Disjoint history POs for pre-warmed seed runs
   {
     id: 'PO-2026-2001',
-    vendor_id: 'VND-101',
+    vendor_id: 'VND101',
     currency: 'USD',
     line_items: [
       {
@@ -386,7 +386,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   },
   {
     id: 'PO-2026-2002',
-    vendor_id: 'VND-102',
+    vendor_id: 'VND102',
     currency: 'USD',
     line_items: [
       {
@@ -407,7 +407,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   },
   {
     id: 'PO-2026-2003',
-    vendor_id: 'VND-103',
+    vendor_id: 'VND103',
     currency: 'USD',
     line_items: [
       {
@@ -428,7 +428,7 @@ export const SEED_PURCHASE_ORDERS: ReadonlyArray<PurchaseOrder> = [
   },
   {
     id: 'PO-2026-2004',
-    vendor_id: 'VND-104',
+    vendor_id: 'VND104',
     currency: 'USD',
     line_items: [
       {

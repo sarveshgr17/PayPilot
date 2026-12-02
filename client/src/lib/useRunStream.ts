@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PurchaseOrderWithBalance } from '@paypilot/shared';
+import type { PurchaseOrderWithBalance, RunRecord } from '@volt/shared';
 import {
   ApiClientError,
   fetchPurchaseOrderById,
@@ -28,6 +28,7 @@ export interface UseRunStreamResult {
   error: { code?: string; message: string } | null;
   retryLoad: () => void;
   reconnectStream: () => void;
+  restartFromRerun: (rerunRecord: RunRecord) => void;
 }
 
 export function useRunStream(runId: string, resetNonce: number): UseRunStreamResult {
@@ -237,6 +238,29 @@ export function useRunStream(runId: string, resetNonce: number): UseRunStreamRes
     setStreamAttemptNonce((n) => n + 1);
   }, []);
 
+  const restartFromRerun = useCallback((rerunRecord: RunRecord) => {
+    sourceRef.current?.close();
+    sourceRef.current = null;
+    setError(null);
+    setLivePoBalance(null);
+    setStreamState(createInitialLiveStreamState());
+    setDetail({
+      raw: {
+        run: rerunRecord,
+        stage_logs: [],
+        extracted: null,
+        normalised: null,
+        vendor_match: null,
+        po_match: null,
+        rules: null,
+      },
+      vendorMatch: null,
+      poMatch: null,
+    });
+    setConnectionState('connecting');
+    setStreamAttemptNonce((n) => n + 1);
+  }, []);
+
   const clearedByReset =
     resetClearedRun !== null &&
     resetClearedRun.runId === runId &&
@@ -252,5 +276,6 @@ export function useRunStream(runId: string, resetNonce: number): UseRunStreamRes
     error,
     retryLoad,
     reconnectStream,
+    restartFromRerun,
   };
 }

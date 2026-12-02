@@ -4,7 +4,7 @@ import type {
   RunRecord,
   StageLogRecord,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   formatSeverityLabel,
   getRecommendedNextStep,
@@ -61,11 +61,11 @@ export function DecisionSummaryCard({
       poMatch,
     });
     return (
-      <section className="rounded-lg border border-rose-300 bg-rose-50/70 p-5 space-y-4">
+      <section className="space-y-4 rounded-xl border border-rose-300 bg-rose-50/70 p-5 shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-rose-950">Processing error</h2>
-            <p className="mt-0.5 text-xs text-rose-800">
+            <p className="mt-0.5 text-[13px] text-rose-800">
               This file could not be read or processed. It was <strong>not</strong> marked as a
               rejected invoice, and no purchase order balance was used.
             </p>
@@ -74,16 +74,16 @@ export function DecisionSummaryCard({
         </div>
 
         {run.error_message ? (
-          <div className="rounded-md border border-rose-200 bg-white px-3.5 py-2.5 text-xs text-rose-900">
+          <div className="rounded-lg border border-rose-200 bg-white px-3.5 py-2.5 text-[13px] text-rose-900">
             {run.error_message}
           </div>
         ) : null}
 
-        <div className="rounded-md border border-rose-200 bg-white px-3.5 py-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <div className="rounded-lg border border-rose-200 bg-white px-3.5 py-2.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
             Recommended next step
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-slate-800">{nextStep}</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-slate-800">{nextStep}</p>
         </div>
       </section>
     );
@@ -91,12 +91,12 @@ export function DecisionSummaryCard({
 
   if (run.decision === null) {
     return (
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-900">Decision</h2>
           <DecisionBadge decision={null} status={run.status} />
         </div>
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-[13px] text-slate-500">
           Checking the invoice and matching it to your purchase order…
         </p>
       </section>
@@ -117,10 +117,10 @@ export function DecisionSummaryCard({
   });
 
   return (
-    <section className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+    <section className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Decision
           </h2>
           <div className="mt-1.5 flex items-center gap-2.5">
@@ -134,15 +134,15 @@ export function DecisionSummaryCard({
       </div>
 
       {/* Recommended Next Step + Summary */}
-      <div className="space-y-3 p-5">
-        <div className="border-l-2 border-indigo-600 bg-indigo-50/50 px-3.5 py-2.5">
-          <p className="text-[11px] font-semibold text-indigo-950">Next step</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-indigo-950">{nextStep}</p>
+      <div className="space-y-3.5 p-5">
+        <div className="rounded-r-md border-l-2 border-blue-600 bg-blue-50/75 px-3.5 py-2.5">
+          <p className="text-xs font-semibold text-blue-950">Next step</p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-blue-950">{nextStep}</p>
         </div>
 
         <div>
-          <h3 className="text-xs font-semibold text-slate-700">Summary</h3>
-          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Summary</h3>
+          <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-slate-700">
             {run.explanation ?? 'Writing summary…'}
           </p>
         </div>
@@ -150,14 +150,14 @@ export function DecisionSummaryCard({
 
       {/* Key Reasons */}
       <div className="p-5">
-        <h3 className="mb-2.5 text-xs font-semibold text-slate-700">
+        <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
           {reasons.length === 0 ? 'Issues found (0)' : `Key reasons (${String(reasons.length)})`}
         </h3>
 
         {secondaryTier3Alerts.length > 0 ? (
-          <div className="mb-3 rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-950">
+          <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-950">
             <p className="font-semibold">Other issues require review</p>
-            <p className="mt-0.5 text-[11px] text-rose-800">
+            <p className="mt-0.5 text-xs text-rose-800">
               Along with missing or unclear invoice details, this invoice triggered{' '}
               {String(secondaryTier3Alerts.length)} high-priority alert
               {secondaryTier3Alerts.length === 1 ? '' : 's'} that need manual review before
@@ -167,25 +167,25 @@ export function DecisionSummaryCard({
         ) : null}
 
         {topReasons.length === 0 ? (
-          <p className="text-xs text-emerald-700">
+          <p className="text-[13px] text-emerald-700">
             All validation checks passed without warnings.
           </p>
         ) : (
           <div className="space-y-2.5">
-            <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
               {topReasons.map((reason) => {
                 const isSecondaryTier3 = run.decision === 'Request info' && reason.tier === 3;
                 const sevStyle = SEVERITY_STYLES[reason.severity] ?? SEVERITY_STYLES.low;
                 return (
                   <li
                     key={reason.signal_id}
-                    className={`flex flex-col gap-2 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
+                    className={`flex flex-col gap-2 px-3.5 py-3 text-[13px] sm:flex-row sm:items-center sm:justify-between ${
                       isSecondaryTier3 ? 'bg-rose-50/50' : 'bg-white'
                     }`}
                   >
                     <p className="font-medium text-slate-800">{reason.summary}</p>
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border px-2 py-0.5 text-[11px] font-medium sm:self-center ${sevStyle.badge}`}
+                      className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border px-2.5 py-0.5 text-xs font-medium sm:self-center ${sevStyle.badge}`}
                     >
                       <span className={`h-1.5 w-1.5 rounded-full ${sevStyle.dot}`} aria-hidden="true" />
                       {formatSeverityLabel(reason.severity)}
@@ -199,7 +199,7 @@ export function DecisionSummaryCard({
               <button
                 type="button"
                 onClick={onOpenChecks}
-                className="inline-flex items-center rounded text-xs font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                className="inline-flex items-center rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 View {String(remainingReasonCount)} more{' '}
                 {remainingReasonCount === 1 ? 'issue' : 'issues'} in Checks performed →

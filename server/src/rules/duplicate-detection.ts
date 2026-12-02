@@ -1,4 +1,4 @@
-import type { RuleResult, RunRecord } from '@paypilot/shared';
+import type { RuleResult, RunRecord } from '@volt/shared';
 import { buildRuleResult, type RuleEvaluationContext } from './types.js';
 
 export interface VendorIdentity {

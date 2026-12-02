@@ -23,6 +23,7 @@ const EnvSchema = z.object({
   GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
   GEMINI_FALLBACK_MODEL: z.string().min(1).default('gemini-3.1-flash-lite'),
   GEMINI_API_KEY: z.string().optional(),
+  PIPELINE_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(5),
   DEMO_MODE: z
     .string()
     .optional()
@@ -74,6 +75,7 @@ export interface AppEnv {
   geminiModel: string;
   geminiFallbackModel: string;
   geminiApiKey: string | undefined;
+  pipelineConcurrency: number;
   demoMode: boolean;
   allowUnsafeProductionDemoMode: boolean;
   appAccessPasswordEnabled: boolean | undefined;
@@ -102,6 +104,7 @@ export function loadEnv(rawEnv: NodeJS.ProcessEnv = process.env): AppEnv {
     geminiModel: parsed.GEMINI_MODEL,
     geminiFallbackModel: parsed.GEMINI_FALLBACK_MODEL,
     geminiApiKey: parsed.GEMINI_API_KEY,
+    pipelineConcurrency: parsed.PIPELINE_CONCURRENCY,
     demoMode: parsed.DEMO_MODE,
     allowUnsafeProductionDemoMode: parsed.ALLOW_UNSAFE_PRODUCTION_DEMO_MODE,
     appAccessPasswordEnabled: parsed.APP_ACCESS_PASSWORD_ENABLED,

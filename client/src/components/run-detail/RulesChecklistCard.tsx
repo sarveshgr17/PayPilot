@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { isRuleSkipped, type RuleResult } from '@paypilot/shared';
+import { isRuleSkipped, type RuleResult } from '@volt/shared';
 import { RuleStatusBadge } from '../common/DecisionBadge';
 
 interface RulesChecklistCardProps {
@@ -38,9 +38,9 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
 
   if (rules === null) {
     return (
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
         <h2 className="text-sm font-semibold text-slate-900">Validation checks</h2>
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-[13px] text-slate-500">
           Check results will appear once the invoice is reviewed.
         </p>
       </section>
@@ -57,23 +57,23 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
   const sortedRules = [...rules].sort((a, b) => getSortBucket(a) - getSortBucket(b));
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="flex flex-col gap-2 border-b border-slate-200 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
+      <div className="flex flex-col gap-2 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-sm font-semibold text-slate-900">
           Validation checks ({String(rules.length)})
         </h2>
-        <div className="flex flex-wrap gap-2 text-[11px]">
-          <span className="rounded bg-rose-50 px-2 py-0.5 font-medium text-rose-800">
+        <div className="flex flex-wrap gap-2 text-xs">
+          <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-medium text-rose-800">
             {String(failCount)} Failed
           </span>
-          <span className="rounded bg-amber-50 px-2 py-0.5 font-medium text-amber-900">
+          <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-900">
             {String(activeWarnCount)} Warnings
           </span>
-          <span className="rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
+          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800">
             {String(passCount)} Passed
           </span>
           {skippedCount > 0 ? (
-            <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
+            <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
               {String(skippedCount)} Skipped
             </span>
           ) : null}
@@ -87,14 +87,14 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
           const showRaw = rawJsonRuleId === rule.id;
           const evidenceEntries = rule.evidence ? Object.entries(rule.evidence) : [];
           return (
-            <li key={rule.id} className="px-5 py-3">
+            <li key={rule.id} className="px-5 py-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <RuleStatusBadge status={rule.status} skipped={skipped} />
-                    <span className="text-xs font-semibold text-slate-900">{rule.name}</span>
+                    <span className="text-[13px] font-semibold text-slate-900">{rule.name}</span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">{rule.detail}</p>
+                  <p className="mt-1 text-[13px] text-slate-600">{rule.detail}</p>
                 </div>
 
                 {rule.evidence && evidenceEntries.length > 0 ? (
@@ -103,7 +103,7 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
                     onClick={() =>
                       setExpandedRuleId((prev) => (prev === rule.id ? null : rule.id))
                     }
-                    className="shrink-0 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                    className="shrink-0 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                   >
                     {expanded ? 'Hide details' : 'Details'}
                   </button>
@@ -111,12 +111,12 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
               </div>
 
               {expanded && rule.evidence ? (
-                <div className="mt-2.5 rounded-md border border-slate-200 bg-slate-50/70 p-3">
-                  <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-100/80 p-3.5">
+                  <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-2">
                     {evidenceEntries.map(([key, value]) => (
                       <div key={key} className="flex items-baseline justify-between gap-3 border-b border-slate-200/70 pb-1 last:border-b-0 sm:block sm:border-b-0 sm:pb-0">
-                        <dt className="text-[11px] text-slate-500">{formatEvidenceLabel(key)}</dt>
-                        <dd className="font-mono text-[11px] text-slate-800 break-words">
+                        <dt className="text-xs text-slate-500">{formatEvidenceLabel(key)}</dt>
+                        <dd className="break-words font-mono text-xs text-slate-800">
                           {formatEvidenceValue(value)}
                         </dd>
                       </div>
@@ -129,13 +129,13 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
                       onClick={() =>
                         setRawJsonRuleId((prev) => (prev === rule.id ? null : rule.id))
                       }
-                      className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                      className="rounded text-xs font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       {showRaw ? 'Hide technical payload' : 'View technical payload'}
                     </button>
 
                     {showRaw ? (
-                      <pre className="mt-2 overflow-x-auto rounded border border-slate-200 bg-white p-2.5 font-mono text-[11px] text-slate-700">
+                      <pre className="mt-2 overflow-x-auto rounded-md border border-slate-200 bg-slate-900 p-3 font-mono text-xs text-slate-100">
                         {JSON.stringify(rule.evidence, null, 2)}
                       </pre>
                     ) : null}

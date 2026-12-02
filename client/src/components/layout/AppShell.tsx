@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { DemoResetResponse, HealthResponse } from '@paypilot/shared';
+import { useLocation } from 'react-router-dom';
+import type { DemoResetResponse, HealthResponse } from '@volt/shared';
 import {
   ApiClientError,
   fetchHealth,
@@ -7,6 +8,7 @@ import {
   resetDemoDataRequest,
 } from '../../lib/api';
 import { ModalDialog } from '../common/ModalDialog';
+import { SettingsModal } from '../settings/SettingsModal';
 import { NavSidebar } from './NavSidebar';
 
 interface AppShellProps {
@@ -16,16 +18,23 @@ interface AppShellProps {
   children: ReactNode;
 }
 
+const VIEWPORT_LOCKED_ROUTES = new Set(['/runs', '/vendors', '/purchase-orders']);
+
 export function AppShell({
   requiresSecret = false,
   onLocked,
   onDataReset,
   children,
 }: AppShellProps) {
+  const { pathname } = useLocation();
+  const isViewportLocked = VIEWPORT_LOCKED_ROUTES.has(pathname);
+
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [locking, setLocking] = useState(false);
 
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsResetNonce, setSettingsResetNonce] = useState(0);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [needsSecretInput, setNeedsSecretInput] = useState(false);
@@ -86,6 +95,7 @@ export function AppShell({
       setResetSuccess(result);
       setResetOpen(false);
       setAdminSecret('');
+      setSettingsResetNonce((n) => n + 1);
       onDataReset();
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -122,20 +132,21 @@ export function AppShell({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:flex-row">
+    <div className="flex min-h-dvh flex-col bg-[#E9EEF4] text-slate-900 lg:h-dvh lg:flex-row lg:overflow-hidden">
       <NavSidebar
         health={health}
         healthError={healthError}
         requiresSecret={requiresSecret}
         locking={locking}
         onRefreshHealth={() => void handleRefreshHealth()}
+        onOpenSettings={() => setSettingsOpen(true)}
         onOpenReset={handleOpenReset}
         onLock={() => void handleLock()}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
         {resetSuccess ? (
-          <div className="flex items-center justify-between border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs text-emerald-900">
+          <div className="shrink-0 flex items-center justify-between border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-[13px] text-emerald-900">
             <span>
               Demo data reset complete ({String(resetSuccess.uploaded_files_deleted)} uploaded PDFs removed,{' '}
               {String(resetSuccess.history_inserted)} sample runs restored).
@@ -143,16 +154,24 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setResetSuccess(null)}
-              className="font-medium text-emerald-800 underline hover:text-emerald-950"
+              className="rounded font-medium text-emerald-800 underline hover:text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               Dismiss
             </button>
           </div>
         ) : null}
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {children}
-        </main>
+        {isViewportLocked ? (
+          <main className="flex min-h-0 flex-1 flex-col bg-[#E9EEF4] lg:overflow-hidden">
+            <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col px-6 py-6 lg:min-h-0 lg:overflow-hidden">
+              {children}
+            </div>
+          </main>
+        ) : (
+          <main className="min-h-0 flex-1 overflow-y-auto bg-[#E9EEF4]">
+            <div className="mx-auto w-full max-w-[1400px] px-6 py-7">{children}</div>
+          </main>
+        )}
       </div>
 
       <ModalDialog
@@ -161,7 +180,7 @@ export function AppShell({
         onClose={handleCloseReset}
       >
         <div className="space-y-4">
-          <p className="text-xs leading-relaxed text-slate-600">
+          <p className="text-[13px] leading-relaxed text-slate-600">
             This clears processed invoices, removes uploaded PDFs and added vendors or purchase
             orders, and restores default settings and sample data.
           </p>
@@ -170,7 +189,7 @@ export function AppShell({
             <div>
               <label
                 htmlFor="admin-reset-secret-input"
-                className="block text-xs font-medium text-slate-700"
+                className="block text-[13px] font-medium text-slate-700"
               >
                 Reset password
               </label>
@@ -180,14 +199,14 @@ export function AppShell({
                 value={adminSecret}
                 onChange={(e) => setAdminSecret(e.target.value)}
                 placeholder="Enter reset password"
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 autoComplete="off"
               />
             </div>
           ) : null}
 
           {resetError ? (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[13px] text-rose-800">
               {resetError}
             </div>
           ) : null}
@@ -197,7 +216,7 @@ export function AppShell({
               type="button"
               disabled={resetBusy}
               onClick={handleCloseReset}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -205,13 +224,19 @@ export function AppShell({
               type="button"
               disabled={resetBusy || (needsSecretInput && adminSecret.trim().length === 0)}
               onClick={() => void handleConfirmReset()}
-              className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              className="rounded-md bg-rose-600 px-3.5 py-2 text-[13px] font-medium text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 disabled:opacity-50"
             >
               {resetBusy ? 'Resetting…' : 'Confirm reset'}
             </button>
           </div>
         </div>
       </ModalDialog>
+
+      <SettingsModal
+        open={settingsOpen}
+        resetNonce={settingsResetNonce}
+        onClose={() => setSettingsOpen(false)}
+      />
     </div>
   );
 }

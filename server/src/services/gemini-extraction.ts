@@ -1,4 +1,4 @@
-import { ExtractedInvoiceSchema, type ExtractedInvoice } from '@paypilot/shared';
+import { ExtractedInvoiceSchema, type ExtractedInvoice } from '@volt/shared';
 import type { AppEnv } from '../config/env.js';
 import {
   buildExtractionJsonSchema,

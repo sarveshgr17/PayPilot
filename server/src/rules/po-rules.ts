@@ -1,4 +1,4 @@
-import type { RuleResult } from '@paypilot/shared';
+import type { RuleResult } from '@volt/shared';
 import { levenshteinDistance } from '../services/vendor-similarity.js';
 import { buildRuleResult, buildSkippedRule, type RuleEvaluationContext } from './types.js';
 

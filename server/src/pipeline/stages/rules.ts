@@ -5,7 +5,7 @@ import type {
   RuleResult,
   SettingsMap,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from '../../db/connection.js';
 import { getPurchaseOrderBillingLedger } from '../../db/purchase-orders.repo.js';
 import { findDuplicateCandidates } from '../../db/runs.repo.js';

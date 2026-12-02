@@ -7,7 +7,7 @@ import {
   type PurchaseOrderExtractionDraft,
   type SettingsMap,
   type Vendor,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { AppEnv } from '../config/env.js';
 import {
   buildPoExtractionJsonSchema,

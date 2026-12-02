@@ -9,7 +9,7 @@ import {
   ExtractedInvoiceSchema,
   HealthResponseSchema,
   SmokeSseEventSchema,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { createApp } from '../app.js';
 import { loadEnv } from '../config/env.js';
 import { ensureDirectoryExists, openDatabase, type SqliteDb } from '../db/connection.js';
@@ -89,14 +89,14 @@ describe('Server foundation, health check, and smoke SSE', () => {
   });
 
   it('opens SQLite in WAL mode, verifies startup write/read and UPLOAD_DIR, and serves read-only health + static SPA', async () => {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-phase0-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-phase0-'));
     tempDirs.push(tempDir);
 
     const dbPath = path.join(tempDir, 'nested', 'app.db');
     const uploadDir = path.join(tempDir, 'uploads');
     const distDir = path.join(tempDir, 'client-dist');
     mkdirSync(distDir, { recursive: true });
-    writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><html><body>PayPilot</body></html>', 'utf8');
+    writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><html><body>VOLT</body></html>', 'utf8');
 
     const env = loadEnv({
       DATABASE_PATH: dbPath,
@@ -150,7 +150,7 @@ describe('Server foundation, health check, and smoke SSE', () => {
 
     const spaRes = await fetch(`${srv.baseUrl}/runs/demo`);
     expect(spaRes.status).toBe(200);
-    expect(await spaRes.text()).toContain('PayPilot');
+    expect(await spaRes.text()).toContain('VOLT');
 
     const missing = await fetch(`${srv.baseUrl}/api/does-not-exist`);
     expect(missing.status).toBe(404);
@@ -161,7 +161,7 @@ describe('Server foundation, health check, and smoke SSE', () => {
   it('streams SSE smoke events with required headers, Last-Event-ID replay, and ping heartbeat', async () => {
     expect(SSE_HEARTBEAT_INTERVAL_MS).toBe(15_000);
 
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-sse-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-sse-'));
     tempDirs.push(tempDir);
 
     const env = loadEnv({

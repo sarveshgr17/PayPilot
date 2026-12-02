@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ScenarioManifestEntry } from '@paypilot/shared';
+import type { ScenarioManifestEntry } from '@volt/shared';
 import { formatCents } from '../../lib/format';
 import { DecisionBadge } from '../common/DecisionBadge';
 
@@ -24,14 +24,14 @@ export function SamplePickerList({
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   return (
-    <details className="group rounded-lg border border-slate-200 bg-white">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-5 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
+    <details className="group rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
             Try a sample invoice
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Test PayPilot with bundled example scenarios ({String(samples.length)} available)
+          <p className="mt-0.5 text-[13px] text-slate-500">
+            Test VOLT with bundled example scenarios ({String(samples.length)} available)
           </p>
         </div>
         <svg
@@ -61,17 +61,17 @@ export function SamplePickerList({
                     <span className="text-sm font-medium text-slate-900">
                       {sample.title}
                     </span>
-                    <span className="text-xs text-slate-400">
+                    <span className="font-mono text-xs text-slate-400">
                       #{sample.scenario_id}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-500">
                     <span>{sample.vendor_name_printed}</span>
                     <span>·</span>
                     <span className="font-mono">{sample.po_printed ?? 'No PO printed'}</span>
                     <span>·</span>
-                    <span className="font-medium tabular-nums text-slate-700">
+                    <span className="font-mono font-medium tabular-nums text-slate-700">
                       {formatCents(sample.total_cents)}
                     </span>
                   </div>
@@ -85,7 +85,7 @@ export function SamplePickerList({
                         prev === sample.scenario_id ? null : sample.scenario_id,
                       )
                     }
-                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                   >
                     {isExpanded ? 'Hide notes' : 'Details'}
                   </button>
@@ -93,7 +93,7 @@ export function SamplePickerList({
                     type="button"
                     disabled={submittingSampleId !== null}
                     onClick={() => void onRunSample(sample.scenario_id)}
-                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                    className="rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
                   >
                     {isBusy ? 'Starting…' : 'Process sample'}
                   </button>
@@ -101,9 +101,9 @@ export function SamplePickerList({
               </div>
 
               {isExpanded ? (
-                <div className="mt-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 space-y-1.5">
+                <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-100/80 px-3.5 py-3 text-[13px] text-slate-600">
                   <p>{sample.description}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span>Expected outcome:</span>
                     <DecisionBadge decision={sample.expected_decision} />
                     <span>·</span>

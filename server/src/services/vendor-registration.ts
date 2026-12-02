@@ -1,12 +1,17 @@
 import {
   CreateVendorRequestSchema,
+  UpdateVendorRequestSchema,
   type SimilarVendorConflictDetails,
   type Vendor,
   type VendorConflictDetails,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from '../db/connection.js';
 import { getAllSettings } from '../db/settings.repo.js';
-import { createVendorTransactionally } from '../db/vendors.repo.js';
+import {
+  createVendorTransactionally,
+  deleteVendorById,
+  updateVendorTransactionally,
+} from '../db/vendors.repo.js';
 import { canonicalAlnum } from '../rules/normalisation.js';
 import {
   normalizeVendorName,
@@ -99,6 +104,85 @@ function findExactNameOrAliasConflict(
   return null;
 }
 
+function normalizeVendorAliases(
+  rawAliases: ReadonlyArray<string>,
+  ownNormalizedName: string,
+  invalidAliasCode: string,
+): { dedupedAliases: string[]; aliasNorms: string[] } {
+  const dedupedAliases: string[] = [];
+  const aliasNorms: string[] = [];
+  const seenAliasNorms = new Set<string>();
+
+  for (const rawAlias of rawAliases) {
+    const trimmedAlias = rawAlias.trim();
+    const aliasNorm = normalizeVendorName(trimmedAlias);
+    if (!aliasNorm) {
+      throw new VendorRegistrationError(
+        400,
+        invalidAliasCode,
+        `Alias "${trimmedAlias}" must contain alphanumeric characters`,
+      );
+    }
+    if (aliasNorm === ownNormalizedName || seenAliasNorms.has(aliasNorm)) {
+      continue;
+    }
+    seenAliasNorms.add(aliasNorm);
+    dedupedAliases.push(trimmedAlias);
+    aliasNorms.push(aliasNorm);
+  }
+
+  return { dedupedAliases, aliasNorms };
+}
+
+function assertNoExactVendorConflicts(
+  displayName: string,
+  normalizedName: string,
+  aliasNorms: ReadonlyArray<string>,
+  taxIdNorm: string | null,
+  existingVendors: ReadonlyArray<Vendor>,
+): void {
+  const nameConflict = findExactNameOrAliasConflict(normalizedName, existingVendors, 'name');
+  if (nameConflict) {
+    throw new VendorRegistrationError(
+      409,
+      'VENDOR_CONFLICT',
+      `A vendor matching "${displayName}" already exists (${nameConflict.conflicting_vendor_name})`,
+      nameConflict,
+    );
+  }
+
+  for (const aliasNorm of aliasNorms) {
+    const aliasConflict = findExactNameOrAliasConflict(aliasNorm, existingVendors, 'aliases');
+    if (aliasConflict) {
+      throw new VendorRegistrationError(
+        409,
+        'VENDOR_CONFLICT',
+        `An alias conflicts with existing vendor ${aliasConflict.conflicting_vendor_name} (${aliasConflict.conflicting_vendor_id})`,
+        aliasConflict,
+      );
+    }
+  }
+
+  if (taxIdNorm !== null) {
+    const taxConflictVendor = existingVendors.find(
+      (v) => v.tax_id !== null && canonicalAlnum(v.tax_id) === taxIdNorm,
+    );
+    if (taxConflictVendor) {
+      const details: VendorConflictDetails = {
+        field: 'tax_id',
+        conflicting_vendor_id: taxConflictVendor.id,
+        conflicting_vendor_name: taxConflictVendor.name,
+      };
+      throw new VendorRegistrationError(
+        409,
+        'VENDOR_CONFLICT',
+        `Tax ID "${taxIdNorm}" is already assigned to ${taxConflictVendor.name} (${taxConflictVendor.id})`,
+        details,
+      );
+    }
+  }
+}
+
 /**
  * Validate, normalize, check conflicts/similarity, and persist a new vendor transactionally.
  */
@@ -144,73 +228,23 @@ export function registerVendor(
     );
   }
 
-  // Normalise aliases, strip aliases matching own normalized name, and deduplicate after normalisation.
-  const dedupedAliases: string[] = [];
-  const aliasNorms: string[] = [];
-  const seenAliasNorms = new Set<string>();
-
-  for (const rawAlias of input.aliases) {
-    const trimmedAlias = rawAlias.trim();
-    const aliasNorm = normalizeVendorName(trimmedAlias);
-    if (!aliasNorm) {
-      throw new VendorRegistrationError(
-        400,
-        'INVALID_ALIAS',
-        `Alias "${trimmedAlias}" must contain alphanumeric characters`,
-      );
-    }
-    if (aliasNorm === normalizedName || seenAliasNorms.has(aliasNorm)) {
-      continue;
-    }
-    seenAliasNorms.add(aliasNorm);
-    dedupedAliases.push(trimmedAlias);
-    aliasNorms.push(aliasNorm);
-  }
+  const { dedupedAliases, aliasNorms } = normalizeVendorAliases(
+    input.aliases,
+    normalizedName,
+    'INVALID_ALIAS',
+  );
 
   const nowFn = options.now ?? (() => new Date().toISOString());
 
   return createVendorTransactionally(db, (nextId, existingVendors) => {
     // 1. Exact conflicts (cannot be bypassed by confirm_similar)
-    const nameConflict = findExactNameOrAliasConflict(normalizedName, existingVendors, 'name');
-    if (nameConflict) {
-      throw new VendorRegistrationError(
-        409,
-        'VENDOR_CONFLICT',
-        `A vendor matching "${trimmedName}" already exists (${nameConflict.conflicting_vendor_name})`,
-        nameConflict,
-      );
-    }
-
-    for (const aliasNorm of aliasNorms) {
-      const aliasConflict = findExactNameOrAliasConflict(aliasNorm, existingVendors, 'aliases');
-      if (aliasConflict) {
-        throw new VendorRegistrationError(
-          409,
-          'VENDOR_CONFLICT',
-          `An alias conflicts with existing vendor ${aliasConflict.conflicting_vendor_name} (${aliasConflict.conflicting_vendor_id})`,
-          aliasConflict,
-        );
-      }
-    }
-
-    if (taxIdNorm !== null) {
-      const taxConflictVendor = existingVendors.find(
-        (v) => v.tax_id !== null && canonicalAlnum(v.tax_id) === taxIdNorm,
-      );
-      if (taxConflictVendor) {
-        const details: VendorConflictDetails = {
-          field: 'tax_id',
-          conflicting_vendor_id: taxConflictVendor.id,
-          conflicting_vendor_name: taxConflictVendor.name,
-        };
-        throw new VendorRegistrationError(
-          409,
-          'VENDOR_CONFLICT',
-          `Tax ID "${taxIdNorm}" is already assigned to ${taxConflictVendor.name} (${taxConflictVendor.id})`,
-          details,
-        );
-      }
-    }
+    assertNoExactVendorConflicts(
+      trimmedName,
+      normalizedName,
+      aliasNorms,
+      taxIdNorm,
+      existingVendors,
+    );
 
     // 2. Fuzzy similarity check (both approved and blocked vendors)
     const threshold = getAllSettings(db).vendor_match_probable_threshold;
@@ -253,4 +287,126 @@ export function registerVendor(
       created_at: nowFn(),
     };
   });
+}
+
+/**
+ * Validate partial updates, enforce tax ID & exact-conflict invariants, and update an existing vendor.
+ */
+export function updateVendor(
+  db: SqliteDb,
+  vendorId: string,
+  rawPayload: unknown,
+): Vendor {
+  const parsed = UpdateVendorRequestSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    throw new VendorRegistrationError(
+      400,
+      'INVALID_REQUEST',
+      parsed.error.issues[0]?.message ?? 'Invalid vendor update payload',
+      parsed.error.issues,
+    );
+  }
+
+  const input = parsed.data;
+  const updated = updateVendorTransactionally(db, vendorId, (existing, otherVendors) => {
+    const nextName = input.name !== undefined ? input.name.trim() : existing.name;
+    const normalizedName = normalizeVendorName(nextName);
+    if (normalizedName.length === 0) {
+      throw new VendorRegistrationError(
+        400,
+        'INVALID_REQUEST',
+        'Vendor name must contain alphanumeric characters',
+      );
+    }
+
+    const nextTaxId =
+      input.tax_id !== undefined
+        ? normalizeVendorTaxId(input.tax_id)
+        : normalizeVendorTaxId(existing.tax_id);
+    const nextStatus = input.status ?? existing.status;
+
+    if (nextTaxId !== null && (nextTaxId.length < 5 || nextTaxId.length > 20)) {
+      throw new VendorRegistrationError(
+        400,
+        'INVALID_REQUEST',
+        'Normalized tax ID must be between 5 and 20 alphanumeric characters',
+      );
+    }
+    if (nextStatus === 'approved' && nextTaxId === null) {
+      throw new VendorRegistrationError(
+        400,
+        'INVALID_REQUEST',
+        'Approved vendors require a valid Tax ID (5 to 20 alphanumeric characters)',
+      );
+    }
+
+    const rawAliases = input.aliases !== undefined ? input.aliases : existing.aliases;
+    const { dedupedAliases, aliasNorms } = normalizeVendorAliases(
+      rawAliases,
+      normalizedName,
+      'INVALID_REQUEST',
+    );
+
+    assertNoExactVendorConflicts(
+      nextName,
+      normalizedName,
+      aliasNorms,
+      nextTaxId,
+      otherVendors,
+    );
+
+    return {
+      ...existing,
+      name: nextName,
+      normalized_name: normalizedName,
+      aliases: dedupedAliases,
+      tax_id: nextTaxId,
+      status: nextStatus,
+    };
+  });
+
+  if (!updated) {
+    throw new VendorRegistrationError(
+      404,
+      'VENDOR_NOT_FOUND',
+      `Vendor "${vendorId}" was not found`,
+    );
+  }
+
+  return updated;
+}
+
+/**
+ * Remove a vendor only if it has no linked purchase orders or processed runs.
+ * Rejects referenced vendors with 409 VENDOR_IN_USE so audit history stays intact.
+ */
+export function removeVendor(db: SqliteDb, vendorId: string): { ok: true; id: string } {
+  const trimmedId = vendorId.trim();
+  if (!trimmedId) {
+    throw new VendorRegistrationError(400, 'INVALID_REQUEST', 'Vendor ID is required');
+  }
+
+  const outcome = deleteVendorById(db, trimmedId);
+  if (!outcome.deleted && outcome.reason === 'not_found') {
+    throw new VendorRegistrationError(
+      404,
+      'VENDOR_NOT_FOUND',
+      `Vendor "${trimmedId}" was not found`,
+    );
+  }
+
+  if (!outcome.deleted && outcome.reason === 'in_use') {
+    throw new VendorRegistrationError(
+      409,
+      'VENDOR_IN_USE',
+      'Cannot remove vendor because it is linked to existing purchase orders or invoice runs; block the vendor instead',
+      {
+        vendor_id: outcome.vendor.id,
+        purchase_order_count: outcome.purchaseOrderCount,
+        run_count: outcome.runCount,
+      },
+    );
+  }
+
+  return { ok: true, id: outcome.id };
 }

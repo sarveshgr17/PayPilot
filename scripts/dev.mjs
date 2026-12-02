@@ -6,7 +6,7 @@ const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 /**
  * Run a one-shot workspace command before starting concurrent watchers so
- * @paypilot/shared dist outputs exist for server startup.
+ * @volt/shared dist outputs exist for server startup.
  */
 function runOnce(args) {
   return new Promise((resolvePromise, rejectPromise) => {

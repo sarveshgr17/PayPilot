@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { RunRecord, StageName } from '@paypilot/shared';
+import type { RunRecord, StageName } from '@volt/shared';
 import {
   STAGE_DESCRIPTIONS,
   STAGE_LABELS,
@@ -33,18 +33,18 @@ const STEP_STYLE: Readonly<
   >
 > = {
   pending: {
-    container: 'border-slate-200 bg-slate-50/70 text-slate-600',
+    container: 'border-slate-200 bg-slate-100/80 text-slate-600',
     badge: 'border-slate-300 bg-white text-slate-500',
     statusText: 'Pending',
     label: 'text-slate-600',
     title: 'text-slate-600',
   },
   running: {
-    container: 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500 text-indigo-950',
-    badge: 'border-indigo-600 bg-indigo-600 text-white animate-pulse',
+    container: 'border-blue-600 bg-blue-50/80 ring-1 ring-blue-600 text-blue-950',
+    badge: 'border-blue-600 bg-blue-600 text-white animate-pulse',
     statusText: 'Running',
-    label: 'text-indigo-800 font-semibold',
-    title: 'text-indigo-950',
+    label: 'text-blue-700 font-semibold',
+    title: 'text-blue-950',
   },
   success: {
     container: 'border-emerald-200 bg-emerald-50/40 text-slate-900',
@@ -104,11 +104,11 @@ export function ProgressStepper({
 
   return (
     <section
-      className="rounded-lg border border-slate-200 bg-white px-4 py-3 sm:px-5"
+      className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-[0_1px_2px_rgba(17,24,39,0.04)]"
       aria-label="Invoice processing progress"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {isCompleted ? (
             <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
               <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
@@ -120,32 +120,32 @@ export function ProgressStepper({
           )}
 
           {connectionState === 'reconnecting' || connectionState === 'connecting' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-900">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-900">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-600" aria-hidden="true" />
               Reconnecting…
             </span>
           ) : connectionState === 'error' ? (
             <>
-              <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-medium text-rose-800">
+              <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-800">
                 Updates paused
               </span>
               <button
                 type="button"
                 onClick={onReconnect}
-                className="rounded border border-slate-300 bg-white px-2.5 py-0.5 font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 Reconnect
               </button>
             </>
           ) : connectionState === 'live' && (run.status === 'queued' || run.status === 'running') ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" aria-hidden="true" />
               Live updates
             </span>
           ) : null}
 
           {run.status === 'failed' ? (
-            <span className="inline-flex items-center rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 font-medium text-rose-900">
+            <span className="inline-flex items-center rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-900">
               {failedStage ? `Failed at ${STAGE_LABELS[failedStage]}` : 'Processing failed'}
             </span>
           ) : null}
@@ -156,7 +156,7 @@ export function ProgressStepper({
             type="button"
             aria-expanded={showCompletedSteps}
             onClick={() => setShowCompletedSteps((prev) => !prev)}
-            className="text-xs font-medium text-slate-500 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            className="rounded text-[13px] font-medium text-slate-500 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             {showCompletedSteps ? 'Hide steps' : 'Show steps'}
           </button>
@@ -164,7 +164,7 @@ export function ProgressStepper({
       </div>
 
       {stepsVisible ? (
-        <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+        <ol className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
           {PIPELINE_STAGES.map((stageName, index) => {
             const stage = stages[stageName];
             const style = STEP_STYLE[stage.status];
@@ -173,17 +173,17 @@ export function ProgressStepper({
                 key={stageName}
                 title={STAGE_DESCRIPTIONS[stageName]}
                 aria-current={stage.status === 'running' ? 'step' : undefined}
-                className={`rounded-md border px-2.5 py-2 transition-colors ${style.container}`}
+                className={`rounded-lg border px-2.5 py-2.5 transition-colors ${style.container}`}
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${style.badge}`}
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-semibold ${style.badge}`}
                   >
                     {renderStepIcon(stage.status, index + 1)}
                   </span>
-                  <span className={`text-[10px] ${style.label}`}>{style.statusText}</span>
+                  <span className={`text-xs ${style.label}`}>{style.statusText}</span>
                 </div>
-                <p className={`mt-1.5 text-xs font-medium leading-tight ${style.title}`}>
+                <p className={`mt-1.5 text-xs font-medium leading-snug ${style.title}`}>
                   {STAGE_LABELS[stageName]}
                 </p>
               </li>

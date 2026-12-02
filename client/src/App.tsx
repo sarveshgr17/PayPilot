@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
-import type { AuthSessionResponse } from '@paypilot/shared';
+import type { AuthSessionResponse } from '@volt/shared';
 import {
   ApiClientError,
   fetchAuthSession,
@@ -107,7 +107,7 @@ export function App() {
 
   if (authError && !authSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+      <div className="flex min-h-screen items-center justify-center bg-[#E9EEF4] px-4 py-12">
         <div className="w-full max-w-md">
           <ErrorBanner
             title="Could not verify workspace access"
@@ -125,7 +125,7 @@ export function App() {
 
   if (!authSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+      <div className="flex min-h-screen items-center justify-center bg-[#E9EEF4] px-4 py-12">
         <div className="w-full max-w-sm">
           <LoadingPanel message="Checking workspace access…" />
         </div>
@@ -172,7 +172,7 @@ export function App() {
                 action={
                   <Link
                     to="/"
-                    className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                    className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
                   >
                     Back to dashboard
                   </Link>

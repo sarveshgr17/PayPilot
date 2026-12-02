@@ -2,11 +2,14 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import {
   CreatePurchaseOrderResponseSchema,
   CreateVendorResponseSchema,
+  DeleteVendorResponseSchema,
   ExtractPurchaseOrderResponseSchema,
   PurchaseOrdersListResponseSchema,
   SamplesListResponseSchema,
+  SettingsResponseSchema,
+  UpdateSettingsRequestSchema,
   VendorsListResponseSchema,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { AppEnv } from '../config/env.js';
 import type { SqliteDb } from '../db/connection.js';
 import {
@@ -14,13 +17,21 @@ import {
   listPurchaseOrdersWithBalances,
 } from '../db/purchase-orders.repo.js';
 import { getRunStats } from '../db/runs.repo.js';
-import { getAllSettings } from '../db/settings.repo.js';
+import {
+  getAllSettings,
+  SettingsValidationError,
+  updateSettingsValidated,
+} from '../db/settings.repo.js';
 import { listVendors } from '../db/vendors.repo.js';
 import {
   createIpRateLimiter,
   DEFAULT_PO_CREATE_RATE_LIMIT,
   DEFAULT_PO_EXTRACT_RATE_LIMIT,
+  DEFAULT_PO_UPDATE_RATE_LIMIT,
+  DEFAULT_SETTINGS_UPDATE_RATE_LIMIT,
   DEFAULT_VENDOR_CREATE_RATE_LIMIT,
+  DEFAULT_VENDOR_DELETE_RATE_LIMIT,
+  DEFAULT_VENDOR_UPDATE_RATE_LIMIT,
   type RateLimitRuleOptions,
 } from '../middleware/rate-limit.js';
 import type { GeminiRetryDelayOptions, GeminiTextClient } from '../services/gemini-client.js';
@@ -34,8 +45,17 @@ import {
   extractPurchaseOrderFromPdfBuffer,
   PoExtractionError,
 } from '../services/po-extraction.js';
-import { PoRegistrationError, registerPurchaseOrder } from '../services/po-registration.js';
-import { registerVendor, VendorRegistrationError } from '../services/vendor-registration.js';
+import {
+  PoRegistrationError,
+  registerPurchaseOrder,
+  updatePurchaseOrder,
+} from '../services/po-registration.js';
+import {
+  registerVendor,
+  removeVendor,
+  updateVendor,
+  VendorRegistrationError,
+} from '../services/vendor-registration.js';
 import { sendApiError } from './api-error.js';
 
 export interface ReferenceRouterOptions {
@@ -48,8 +68,12 @@ export interface ReferenceRouterOptions {
   poExtractionRetry?: GeminiRetryDelayOptions;
   rateLimits?: {
     createVendor?: RateLimitRuleOptions;
+    updateVendor?: RateLimitRuleOptions;
+    deleteVendor?: RateLimitRuleOptions;
     extractPurchaseOrder?: RateLimitRuleOptions;
     createPurchaseOrder?: RateLimitRuleOptions;
+    updatePurchaseOrder?: RateLimitRuleOptions;
+    updateSettings?: RateLimitRuleOptions;
   };
 }
 
@@ -102,6 +126,56 @@ export function createReferenceRouter(options: ReferenceRouterOptions): Router {
       'Too many purchase order creation requests from this IP address; please wait before retrying',
   });
 
+  const updateVendorRateLimiter = createIpRateLimiter({
+    maxRequests:
+      options.rateLimits?.updateVendor?.maxRequests ??
+      DEFAULT_VENDOR_UPDATE_RATE_LIMIT.maxRequests,
+    windowMs:
+      options.rateLimits?.updateVendor?.windowMs ?? DEFAULT_VENDOR_UPDATE_RATE_LIMIT.windowMs,
+    nowMs: options.rateLimits?.updateVendor?.nowMs,
+    message:
+      options.rateLimits?.updateVendor?.message ??
+      'Too many vendor update requests from this IP address; please wait before retrying',
+  });
+
+  const deleteVendorRateLimiter = createIpRateLimiter({
+    maxRequests:
+      options.rateLimits?.deleteVendor?.maxRequests ??
+      DEFAULT_VENDOR_DELETE_RATE_LIMIT.maxRequests,
+    windowMs:
+      options.rateLimits?.deleteVendor?.windowMs ?? DEFAULT_VENDOR_DELETE_RATE_LIMIT.windowMs,
+    nowMs: options.rateLimits?.deleteVendor?.nowMs,
+    message:
+      options.rateLimits?.deleteVendor?.message ??
+      'Too many vendor deletion requests from this IP address; please wait before retrying',
+  });
+
+  const updatePoRateLimiter = createIpRateLimiter({
+    maxRequests:
+      options.rateLimits?.updatePurchaseOrder?.maxRequests ??
+      DEFAULT_PO_UPDATE_RATE_LIMIT.maxRequests,
+    windowMs:
+      options.rateLimits?.updatePurchaseOrder?.windowMs ??
+      DEFAULT_PO_UPDATE_RATE_LIMIT.windowMs,
+    nowMs: options.rateLimits?.updatePurchaseOrder?.nowMs,
+    message:
+      options.rateLimits?.updatePurchaseOrder?.message ??
+      'Too many purchase order update requests from this IP address; please wait before retrying',
+  });
+
+  const updateSettingsRateLimiter = createIpRateLimiter({
+    maxRequests:
+      options.rateLimits?.updateSettings?.maxRequests ??
+      DEFAULT_SETTINGS_UPDATE_RATE_LIMIT.maxRequests,
+    windowMs:
+      options.rateLimits?.updateSettings?.windowMs ??
+      DEFAULT_SETTINGS_UPDATE_RATE_LIMIT.windowMs,
+    nowMs: options.rateLimits?.updateSettings?.nowMs,
+    message:
+      options.rateLimits?.updateSettings?.message ??
+      'Too many settings update requests from this IP address; please wait before retrying',
+  });
+
   const poUploadMiddleware = createInMemoryPdfUploadMiddleware({
     getMaxUploadSizeMb: () => getAllSettings(db).max_upload_size_mb,
   });
@@ -121,6 +195,36 @@ export function createReferenceRouter(options: ReferenceRouterOptions): Router {
       const vendor = registerVendor(db, req.body);
       res.setHeader('Cache-Control', 'no-store');
       res.status(201).json(CreateVendorResponseSchema.parse({ vendor }));
+    } catch (err) {
+      if (err instanceof VendorRegistrationError) {
+        sendApiError(res, err.status, err.code, err.message, err.details);
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.patch('/vendors/:id', updateVendorRateLimiter, (req, res, next) => {
+    try {
+      const vendorId = typeof req.params.id === 'string' ? req.params.id : '';
+      const vendor = updateVendor(db, vendorId, req.body);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(CreateVendorResponseSchema.parse({ vendor }));
+    } catch (err) {
+      if (err instanceof VendorRegistrationError) {
+        sendApiError(res, err.status, err.code, err.message, err.details);
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.delete('/vendors/:id', deleteVendorRateLimiter, (req, res, next) => {
+    try {
+      const vendorId = typeof req.params.id === 'string' ? req.params.id : '';
+      const result = removeVendor(db, vendorId);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(DeleteVendorResponseSchema.parse(result));
     } catch (err) {
       if (err instanceof VendorRegistrationError) {
         sendApiError(res, err.status, err.code, err.message, err.details);
@@ -237,6 +341,54 @@ export function createReferenceRouter(options: ReferenceRouterOptions): Router {
 
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(po);
+  });
+
+  router.patch('/purchase-orders/:id', updatePoRateLimiter, (req, res, next) => {
+    try {
+      const poId = typeof req.params.id === 'string' ? req.params.id : '';
+      const purchaseOrder = updatePurchaseOrder(db, poId, req.body);
+      res.setHeader('Cache-Control', 'no-store');
+      res
+        .status(200)
+        .json(CreatePurchaseOrderResponseSchema.parse({ purchase_order: purchaseOrder }));
+    } catch (err) {
+      if (err instanceof PoRegistrationError) {
+        sendApiError(res, err.status, err.code, err.message, err.details);
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.get('/settings', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(SettingsResponseSchema.parse({ settings: getAllSettings(db) }));
+  });
+
+  router.patch('/settings', updateSettingsRateLimiter, (req, res, next) => {
+    const parsed = UpdateSettingsRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendApiError(
+        res,
+        400,
+        'INVALID_REQUEST',
+        parsed.error.issues[0]?.message ?? 'Invalid settings update payload',
+        parsed.error.issues,
+      );
+      return;
+    }
+
+    try {
+      const settings = updateSettingsValidated(db, parsed.data);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(SettingsResponseSchema.parse({ settings }));
+    } catch (err) {
+      if (err instanceof SettingsValidationError) {
+        sendApiError(res, err.status, err.code, err.message, err.details);
+        return;
+      }
+      next(err);
+    }
   });
 
   router.get('/samples', (_req, res) => {

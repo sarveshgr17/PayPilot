@@ -13,7 +13,7 @@ import {
   type StageName,
   type Vendor,
   type VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 
 export const STAGE_LABELS: Readonly<Record<StageName, string>> = {
   intake: 'Receive file',
@@ -573,4 +573,149 @@ export function formatSeverityLabel(severity: DecisionReason['severity']): strin
     case 'low':
       return 'Low';
   }
+}
+
+export type PoQueueTab = 'all' | 'open' | 'needs_action' | 'closed';
+export type PoBillingFilter = 'all' | 'unbilled' | 'partial' | 'settled';
+export type PoBillingBucket = Exclude<PoBillingFilter, 'all'>;
+
+export type PoOperationalStatusKind =
+  | 'closed'
+  | 'overbilled'
+  | 'ready_to_close'
+  | 'expired'
+  | 'partially_billed'
+  | 'unbilled';
+
+export interface PoOperationalStatusMeta {
+  kind: PoOperationalStatusKind;
+  label: string;
+  isClosed: boolean;
+  isExpired: boolean;
+  isOverbilled: boolean;
+  isSettledOpen: boolean;
+  needsAction: boolean;
+  billingBucket: PoBillingBucket;
+  percentBilled: number;
+  badgeClassName: string;
+  dotClassName: string;
+  barClassName: string;
+}
+
+function getLocalIsoToday(): string {
+  const now = new Date();
+  return `${String(now.getFullYear()).padStart(4, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Derive unified PO operational flags, billing bucket, and display styling from control & balance state.
+ */
+export function getPoOperationalStatus(
+  po: PurchaseOrderWithBalance,
+  asOfIsoDate: string = getLocalIsoToday(),
+): PoOperationalStatusMeta {
+  const isClosed = po.status === 'closed';
+  const isExpired = po.status === 'open' && po.valid_until < asOfIsoDate;
+  const isOverbilled = po.status === 'open' && po.remaining_balance_cents < 0;
+  const isSettledOpen = po.status === 'open' && po.remaining_balance_cents === 0;
+  const needsAction = isExpired || isOverbilled || isSettledOpen;
+  const billingBucket: PoBillingBucket =
+    po.billed_cents === 0
+      ? 'unbilled'
+      : po.remaining_balance_cents <= 0
+        ? 'settled'
+        : 'partial';
+  const percentBilled =
+    po.total_cents > 0 ? Math.round((po.billed_cents / po.total_cents) * 100) : 0;
+  const barClassName = isOverbilled
+    ? 'bg-rose-600'
+    : isSettledOpen
+      ? 'bg-amber-500'
+      : 'bg-blue-600';
+
+  const base = {
+    isClosed,
+    isExpired,
+    isOverbilled,
+    isSettledOpen,
+    needsAction,
+    billingBucket,
+    percentBilled,
+    barClassName,
+  };
+
+  if (isClosed) {
+    return {
+      ...base,
+      kind: 'closed',
+      label: 'Closed',
+      badgeClassName: 'border-slate-200 bg-slate-100 text-slate-600',
+      dotClassName: 'bg-slate-400',
+    };
+  }
+  if (isOverbilled) {
+    return {
+      ...base,
+      kind: 'overbilled',
+      label: 'Overbilled',
+      badgeClassName: 'border-rose-200 bg-rose-50 text-rose-700',
+      dotClassName: 'bg-rose-500',
+    };
+  }
+  if (isSettledOpen) {
+    return {
+      ...base,
+      kind: 'ready_to_close',
+      label: 'Ready to close',
+      badgeClassName: 'border-amber-200 bg-amber-50 text-amber-800',
+      dotClassName: 'bg-amber-500',
+    };
+  }
+  if (isExpired) {
+    return {
+      ...base,
+      kind: 'expired',
+      label: 'Expired',
+      badgeClassName: 'border-orange-200 bg-orange-50 text-orange-800',
+      dotClassName: 'bg-orange-500',
+    };
+  }
+  if (po.billed_cents > 0) {
+    return {
+      ...base,
+      kind: 'partially_billed',
+      label: 'Partially billed',
+      badgeClassName: 'border-blue-200 bg-blue-50 text-blue-700',
+      dotClassName: 'bg-blue-500',
+    };
+  }
+  return {
+    ...base,
+    kind: 'unbilled',
+    label: 'Unbilled',
+    badgeClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    dotClassName: 'bg-emerald-500',
+  };
+}
+
+function getOpenPoTriagePriority(po: PurchaseOrderWithBalance): number {
+  if (po.remaining_balance_cents <= 0) return 0;
+  if (po.billed_cents > 0) return 1;
+  return 2;
+}
+
+/**
+ * Prioritize settled/ready-to-close open POs first, then partially billed, then unbilled,
+ * ordering within each tier by soonest valid_until ascending.
+ */
+export function sortOpenPosForDashboard(
+  openPos: ReadonlyArray<PurchaseOrderWithBalance>,
+): PurchaseOrderWithBalance[] {
+  return [...openPos].sort((a, b) => {
+    const priorityDiff = getOpenPoTriagePriority(a) - getOpenPoTriagePriority(b);
+    if (priorityDiff !== 0) return priorityDiff;
+    const expiryDiff = a.valid_until.localeCompare(b.valid_until);
+    if (expiryDiff !== 0) return expiryDiff;
+    return a.id.localeCompare(b.id);
+  });
 }

@@ -1,4 +1,4 @@
-import type { BilledLine, PurchaseOrderLineItem, RuleResult } from '@paypilot/shared';
+import type { BilledLine, PurchaseOrderLineItem, RuleResult } from '@volt/shared';
 import { matchExtraChargeKeyword } from '../config/extra-charge-keywords.js';
 import { normalizeDescription } from './normalisation.js';
 import { buildRuleResult, buildSkippedRule, type RuleEvaluationContext } from './types.js';

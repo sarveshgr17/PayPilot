@@ -5,7 +5,7 @@ import {
   V11GroundTruthSchema,
   type PurchaseOrderWithBalance,
   type Vendor,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../config/env.js';
 import { getPurchaseOrderWithBalanceById, listPurchaseOrders } from '../db/purchase-orders.repo.js';
@@ -30,7 +30,7 @@ afterEach(async () => {
 
 describe('V1.1 End-to-End onboarding, pipeline matching, persistence, and demo reset', () => {
   it('completes vendor creation -> PO extraction & save -> real invoice pipeline approval -> restart persistence -> clean demo reset', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'paypilot-v11-e2e-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'volt-v11-e2e-'));
     tempDirs.push(dir);
     const dbPath = path.join(dir, 'app.db');
     const uploadDir = path.join(dir, 'uploads');
@@ -86,7 +86,7 @@ describe('V1.1 End-to-End onboarding, pipeline matching, persistence, and demo r
     });
     expect(vendorRes.status).toBe(201);
     const { vendor } = (await vendorRes.json()) as { vendor: Vendor };
-    expect(vendor.id).toBe('VND-105');
+    expect(vendor.id).toBe('VND105');
 
     // 2. Upload synthetic po-clean.pdf to POST /api/purchase-orders/extract
     const poBytes = readFileSync(path.join(v11Dir, groundTruth.po_clean.file_name));
@@ -99,7 +99,7 @@ describe('V1.1 End-to-End onboarding, pipeline matching, persistence, and demo r
     expect(extractRes.status).toBe(200);
     expect(countRuns(boot1.db)).toBe(0);
 
-    // 3. Save reviewed PO linking VND-105
+    // 3. Save reviewed PO linking VND105
     const poSaveRes = await fetch(`${boot1.baseUrl}/api/purchase-orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -155,7 +155,7 @@ describe('V1.1 End-to-End onboarding, pipeline matching, persistence, and demo r
 
     const detail = getRunDetailById(boot1.db, queuedRun.id);
     expect(detail?.run.status).toBe('completed');
-    expect(detail?.run.vendor_id).toBe('VND-105');
+    expect(detail?.run.vendor_id).toBe('VND105');
     expect(detail?.run.po_id).toBe('PO-2026-3501');
     expect(detail?.run.decision).toBe('Approve');
     expect(detail?.run.risk_score).toBe(0);
@@ -198,7 +198,7 @@ describe('V1.1 End-to-End onboarding, pipeline matching, persistence, and demo r
     });
     runningServers.push(boot2);
 
-    expect(listVendors(boot2.db).some((v) => v.id === 'VND-105')).toBe(true);
+    expect(listVendors(boot2.db).some((v) => v.id === 'VND105')).toBe(true);
     expect(listPurchaseOrders(boot2.db).some((po) => po.id === 'PO-2026-3501')).toBe(true);
 
     // 6. Demo reset removes user-created PO and vendor (in FK-safe order) while preserving seed records
@@ -206,7 +206,7 @@ describe('V1.1 End-to-End onboarding, pipeline matching, persistence, and demo r
     expect(resetRes.status).toBe(200);
     expect(listVendors(boot2.db)).toHaveLength(13);
     expect(listPurchaseOrders(boot2.db)).toHaveLength(13);
-    expect(listVendors(boot2.db).some((v) => v.id === 'VND-105')).toBe(false);
+    expect(listVendors(boot2.db).some((v) => v.id === 'VND105')).toBe(false);
     expect(listPurchaseOrders(boot2.db).some((po) => po.id === 'PO-2026-3501')).toBe(false);
 
     // 7. V1 Scenario 1 still approves cleanly after reset

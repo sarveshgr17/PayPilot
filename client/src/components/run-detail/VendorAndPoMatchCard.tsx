@@ -4,7 +4,7 @@ import type {
   PurchaseOrderWithBalance,
   RuleResult,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   formatConfidence,
   formatDateShort,
@@ -83,7 +83,7 @@ export function VendorAndPoMatchCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-900">Vendor check</h2>
           {vendorMatch ? (
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">
               {formatVendorMatchOutcome(vendorMatch.outcome)}
             </span>
           ) : null}
@@ -107,7 +107,7 @@ export function VendorAndPoMatchCard({
                   <span className="text-slate-500">Status</span>
                   <div className="mt-0.5 flex items-center gap-2">
                     <ReferenceStatusBadge status={vendorMatch.matched_vendor.status} />
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-xs text-slate-400">
                       {vendorMatch.matched_vendor.id}
                     </span>
                   </div>
@@ -134,17 +134,17 @@ export function VendorAndPoMatchCard({
 
             {vendorMatch.candidates.length > 0 ? (
               <div>
-                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Closest registered vendors
                 </p>
-                <div className="overflow-x-auto rounded border border-slate-200">
-                  <table className="w-full border-collapse text-left text-xs">
+                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                  <table className="w-full border-collapse text-left text-[13px]">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500">
-                        <th className="px-3 py-1.5">Vendor</th>
-                        <th className="px-3 py-1.5">Matched via</th>
-                        <th className="px-3 py-1.5">Status</th>
-                        <th className="px-3 py-1.5 text-right">Similarity</th>
+                      <tr className="border-b border-slate-200 bg-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <th className="px-3.5 py-2.5">Vendor</th>
+                        <th className="px-3.5 py-2.5">Matched via</th>
+                        <th className="px-3.5 py-2.5">Status</th>
+                        <th className="px-3.5 py-2.5 text-right">Similarity</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -178,7 +178,7 @@ export function VendorAndPoMatchCard({
             PO match and balance
           </h2>
           {poMatch ? (
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">
               {formatPoMatchOutcome(poMatch.outcome)}
             </span>
           ) : null}
@@ -193,7 +193,7 @@ export function VendorAndPoMatchCard({
               {poMatch.notes[0] ?? 'Printed PO reference could not be resolved.'}
             </p>
             {poMatch.references.length > 0 ? (
-              <p className="mt-1 font-mono text-[11px] text-slate-500">
+              <p className="mt-1 font-mono text-xs text-slate-500">
                 PO references on invoice: {poMatch.references.join(', ')}
               </p>
             ) : null}
@@ -243,34 +243,34 @@ export function VendorAndPoMatchCard({
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-4">
                   <div className="rounded border border-slate-200 p-3">
-                    <span className="text-[11px] text-slate-500">PO total</span>
+                    <span className="text-xs text-slate-500">PO total</span>
                     <p className="mt-1 text-sm font-semibold text-slate-900">
                       <MoneyText cents={cumEv.po_total_cents} currency={poMatch.po.currency} />
                     </p>
-                    <p className="mt-0.5 text-[10px] text-slate-500">
+                    <p className="mt-0.5 text-xs text-slate-500">
                       Max allowed: <MoneyText cents={cumEv.po_cap_cents} currency={poMatch.po.currency} />
                     </p>
                   </div>
 
                   <div className="rounded border border-slate-200 p-3">
-                    <span className="text-[11px] text-slate-500">Previously billed</span>
+                    <span className="text-xs text-slate-500">Previously billed</span>
                     <p className="mt-1 text-sm font-semibold text-slate-900">
                       <MoneyText cents={cumEv.prior_billed_cents} currency={poMatch.po.currency} />
                     </p>
-                    <p className="mt-0.5 text-[10px] text-slate-500">
+                    <p className="mt-0.5 text-xs text-slate-500">
                       {String(cumEv.prior_ledger?.length ?? 0)} prior qualifying invoices
                     </p>
                   </div>
 
                   <div className="rounded border border-slate-200 p-3">
-                    <span className="text-[11px] text-slate-500">This invoice</span>
+                    <span className="text-xs text-slate-500">This invoice</span>
                     <p className="mt-1 text-sm font-semibold text-slate-900">
                       <MoneyText
                         cents={cumEv.current_invoice_cents}
                         currency={poMatch.po.currency}
                       />
                     </p>
-                    <p className="mt-0.5 text-[10px] text-slate-500">
+                    <p className="mt-0.5 text-xs text-slate-500">
                       Projected:{' '}
                       <MoneyText
                         cents={cumEv.projected_billed_cents}
@@ -280,7 +280,7 @@ export function VendorAndPoMatchCard({
                   </div>
 
                   <div className="rounded border border-slate-200 p-3">
-                    <span className="text-[11px] text-slate-500">Remaining after this invoice</span>
+                    <span className="text-xs text-slate-500">Remaining after this invoice</span>
                     <p className="mt-1 text-sm font-semibold">
                       <MoneyText
                         cents={cumEv.remaining_balance_cents}
@@ -289,7 +289,7 @@ export function VendorAndPoMatchCard({
                       />
                     </p>
                     {livePoBalance ? (
-                      <p className="mt-0.5 text-[10px] text-slate-500">
+                      <p className="mt-0.5 text-xs text-slate-500">
                         Current PO balance:{' '}
                         <MoneyText
                           cents={livePoBalance.remaining_balance_cents}
@@ -303,10 +303,10 @@ export function VendorAndPoMatchCard({
 
                 {cumEv.prior_ledger && cumEv.prior_ledger.length > 0 ? (
                   <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
-                    <span className="text-[11px] font-medium text-slate-600">
+                    <span className="text-xs font-medium text-slate-600">
                       Prior invoices counted:{' '}
                     </span>
-                    <span className="font-mono text-[11px] text-slate-800">
+                    <span className="font-mono text-xs text-slate-800">
                       {cumEv.prior_ledger
                         .map(
                           (entry) =>
@@ -324,17 +324,17 @@ export function VendorAndPoMatchCard({
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
                 PO line items
               </h3>
-              <div className="overflow-x-auto rounded border border-slate-200">
-                <table className="w-full border-collapse text-left text-xs">
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full border-collapse text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500">
-                      <th scope="col" className="px-3 py-2">#</th>
-                      <th scope="col" className="px-3 py-2">Description</th>
-                      <th scope="col" className="px-3 py-2 text-right">PO unit price</th>
-                      <th scope="col" className="px-3 py-2 text-right">Ordered qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">Previously billed qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">This invoice qty</th>
-                      <th scope="col" className="px-3 py-2 text-right">This invoice</th>
+                    <tr className="border-b border-slate-200 bg-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      <th scope="col" className="px-3.5 py-2.5">#</th>
+                      <th scope="col" className="px-3.5 py-2.5">Description</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-right">PO unit price</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-right">Ordered qty</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-right">Previously billed qty</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-right">This invoice qty</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-right">This invoice</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -399,7 +399,7 @@ export function VendorAndPoMatchCard({
               </div>
 
               {lineMatches.length > 0 ? (
-                <div className="mt-2.5 space-y-1.5 text-[11px] text-slate-600">
+                <div className="mt-2.5 space-y-1.5 text-xs text-slate-600">
                   {lineMatches.map((lm, idx) => {
                     const priceExceedsCap =
                       typeof lm.unit_price_e4 === 'number' &&
@@ -419,7 +419,7 @@ export function VendorAndPoMatchCard({
                           </span>
                         </div>
                         {lm.matched_po_line || lm.quantity_note ? (
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                             {typeof lm.po_unit_price_e4 === 'number' &&
                             typeof lm.unit_price_cap_e4 === 'number' ? (
                               <span

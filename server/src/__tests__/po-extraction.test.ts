@@ -4,7 +4,7 @@ import path from 'node:path';
 import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { PDFDocument } from 'pdf-lib';
-import type { ExtractedPurchaseOrder, PurchaseOrderExtractionDraft } from '@paypilot/shared';
+import type { ExtractedPurchaseOrder, PurchaseOrderExtractionDraft } from '@volt/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase } from '../db/connection.js';
 import { runMigrations } from '../db/migrations.js';
@@ -79,7 +79,7 @@ async function uploadPdfToExtract(
 }
 
 async function startExtractApp(options: CreateAppOptions = {}): Promise<TestServer> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'paypilot-po-extract-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'volt-po-extract-'));
   tempDirs.push(dir);
   const dbPath = path.join(dir, 'test.db');
   const uploadDir = path.join(dir, 'uploads');
@@ -157,7 +157,7 @@ describe('V1.1 Purchase Order PDF extraction (POST /api/purchase-orders/extract)
     expect(body1.draft.suggestions.valid_from_iso).toBe('2026-05-01');
     expect(body1.draft.suggestions.valid_until_iso).toBe('2027-05-01');
     expect(body1.draft.suggestions.tax_amount).toBe('80.00');
-    expect(body1.draft.suggestions.suggested_vendors[0]?.vendor_id).toBe('VND-001');
+    expect(body1.draft.suggestions.suggested_vendors[0]?.vendor_id).toBe('VND001');
     expect(calls).toBe(1);
 
     // Repeat upload hits bounded in-memory cache without another Gemini call

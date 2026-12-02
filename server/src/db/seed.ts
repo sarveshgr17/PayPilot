@@ -4,7 +4,7 @@ import {
   SeedRunEntrySchema,
   SettingKeySchema,
   type SeedRunEntry,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { REPO_ROOT } from '../config/env.js';
 import type { SqliteDb } from './connection.js';
 import { insertPurchaseOrderIfAbsent } from './purchase-orders.repo.js';
@@ -215,30 +215,12 @@ export function resetDemoData(
   options: HistorySeedOptions = {},
 ): HistorySeedResult {
   const { entries, skippedReason } = loadValidatedHistoryEntries(options);
-  const seedPoIds = SEED_PURCHASE_ORDERS.map((po) => po.id);
-  const seedVendorIds = SEED_VENDORS.map((v) => v.id);
 
   const tx = db.transaction((): HistorySeedResult => {
     db.prepare('DELETE FROM stage_logs').run();
     db.prepare('DELETE FROM runs').run();
-
-    if (seedPoIds.length > 0) {
-      const poPlaceholders = seedPoIds.map(() => '?').join(', ');
-      db.prepare(`DELETE FROM purchase_orders WHERE id NOT IN (${poPlaceholders})`).run(
-        ...seedPoIds,
-      );
-    } else {
-      db.prepare('DELETE FROM purchase_orders').run();
-    }
-
-    if (seedVendorIds.length > 0) {
-      const vendorPlaceholders = seedVendorIds.map(() => '?').join(', ');
-      db.prepare(`DELETE FROM vendors WHERE id NOT IN (${vendorPlaceholders})`).run(
-        ...seedVendorIds,
-      );
-    } else {
-      db.prepare('DELETE FROM vendors').run();
-    }
+    db.prepare('DELETE FROM purchase_orders').run();
+    db.prepare('DELETE FROM vendors').run();
 
     restoreDefaultSettings(db);
     insertSeedReferenceRecords(db);

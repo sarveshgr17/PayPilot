@@ -28,7 +28,7 @@ import {
   SseRunEventSchema,
   VendorsListResponseSchema,
   type SseRunEvent,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { createApp, type CreateAppOptions } from '../app.js';
 import { loadEnv, REPO_ROOT, type AppEnv } from '../config/env.js';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
@@ -123,7 +123,7 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
     env: AppEnv;
     db: SqliteDb;
   } {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-p4-api-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-p4-api-'));
     tempDirs.push(tempDir);
     const uploadDir = path.join(tempDir, 'uploads');
     const env = loadEnv({
@@ -623,7 +623,7 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
   });
 
   it('cleans up aborted partial upload .part files and sweeps orphaned .upload-*.part on boot & reset without deleting finalized PDFs', async () => {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-p6-boot-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-p6-boot-'));
     tempDirs.push(tempDir);
     const uploadDir = path.join(tempDir, 'uploads');
     mkdirSync(uploadDir, { recursive: true });
@@ -652,7 +652,7 @@ describe('Express API, SSE, file security, upload cleanup, and rate limiting', (
 
     // Abort a multipart upload mid-stream before final boundary arrives
     await new Promise<void>((resolveAbort) => {
-      const boundary = '----PayPilotAbortBoundary';
+      const boundary = '----VoltAbortBoundary';
       const req = http.request(
         {
           host: '127.0.0.1',

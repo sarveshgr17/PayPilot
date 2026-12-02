@@ -14,7 +14,7 @@ import {
   type StageLogRecord,
   type StageName,
   type StageStatus,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { ParsedRunDetail } from './api';
 
 export { PIPELINE_STAGES };

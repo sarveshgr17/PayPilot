@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import { ApiErrorSchema } from '@paypilot/shared';
+import { ApiErrorSchema } from '@volt/shared';
 
 /**
  * Send a structured JSON API error conforming to ApiErrorSchema.

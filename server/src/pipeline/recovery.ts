@@ -1,4 +1,4 @@
-import type { RunRecord, StageName } from '@paypilot/shared';
+import type { RunRecord, StageName } from '@volt/shared';
 import type { SqliteDb } from '../db/connection.js';
 import { listRuns, updateRun } from '../db/runs.repo.js';
 import {

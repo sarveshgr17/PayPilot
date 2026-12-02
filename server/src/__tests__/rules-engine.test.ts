@@ -8,7 +8,7 @@ import {
   type PurchaseOrder,
   type RunRecord,
   type Vendor,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { REPO_ROOT } from '../config/env.js';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
 import { runMigrations } from '../db/migrations.js';
@@ -74,7 +74,7 @@ function makePriorRun(overrides: Partial<RunRecord> = {}): RunRecord {
     file_name: 'prior.pdf',
     file_path: 'uploads/prior.pdf',
     file_hash: 'hash-prior',
-    vendor_id: 'VND-001',
+    vendor_id: 'VND001',
     vendor_name_norm: 'northstar industrial supply',
     po_id: 'PO-2026-1001',
     invoice_number_norm: 'NS2026900',
@@ -102,7 +102,7 @@ describe('Deterministic rules engine', () => {
   const dbs: SqliteDb[] = [];
 
   function createIsolatedSeededDb(): SqliteDb {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-phase3-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-phase3-'));
     tempDirs.push(tempDir);
     const db = openDatabase(path.join(tempDir, 'test.db'));
     dbs.push(db);
@@ -306,7 +306,7 @@ describe('Deterministic rules engine', () => {
       expect(collisionResult.outcome).toBe('ambiguous');
       expect(collisionResult.matched_vendor).toBeNull();
 
-      // Blocked vendor VND-008
+      // Blocked vendor VND008
       const blockedResult = matchVendor(
         normaliseInvoice(makeBaseExtracted({ vendor_name: { value: 'Apex Counterfeit Trading LLC', found: true, confidence: 1 } })),
         SEED_VENDORS,
@@ -334,7 +334,7 @@ describe('Deterministic rules engine', () => {
       const closedWrongVendorPo: PurchaseOrder = {
         ...SEED_PURCHASE_ORDERS[0],
         id: 'PO-MULTI-DEFECT',
-        vendor_id: 'VND-002',
+        vendor_id: 'VND002',
         status: 'closed',
         valid_until: '2025-01-01',
       };
@@ -374,7 +374,7 @@ describe('Deterministic rules engine', () => {
         SEED_VENDORS,
       );
       expect(res3.outcome).toBe('belongs_to_other_vendor');
-      expect(v1.id).toBe('VND-001');
+      expect(v1.id).toBe('VND001');
     });
   });
 
@@ -432,7 +432,7 @@ describe('Deterministic rules engine', () => {
       expect(missingTaxId.rules.find((r) => r.id === 'tax_id_match')?.evidence?.skipped).toBe(true);
       expect(missingTaxId.risk_score).toBe(35);
 
-      // Vendor record with null tax_id (VND-009) -> tax_id_match fail -> Flag for review
+      // Vendor record with null tax_id (VND009) -> tax_id_match fail -> Flag for review
       const vendorNullTax = evaluateInvoiceDeterministic(
         makeBaseExtracted({
           vendor_name: { value: 'Silverline Facilities Maintenance Corp', found: true, confidence: 0.99 },
@@ -445,7 +445,7 @@ describe('Deterministic rules engine', () => {
             {
               ...SEED_PURCHASE_ORDERS[0],
               id: 'PO-2026-9999',
-              vendor_id: 'VND-009',
+              vendor_id: 'VND009',
               subtotal_cents: 200_000,
               tax_cents: 16_000,
               total_cents: 216_000,
@@ -496,7 +496,7 @@ describe('Deterministic rules engine', () => {
       expect(expiredPo.po_match.outcome).toBe('expired');
       expect(expiredPo.decision).toBe('Flag for review');
 
-      // Wrong-vendor PO (VND-001 billing PO-2026-1002 belonging to VND-002)
+      // Wrong-vendor PO (VND001 billing PO-2026-1002 belonging to VND002)
       const wrongVendor = evaluateInvoiceDeterministic(
         makeBaseExtracted({ po_references: ['PO-2026-1002'] }),
         {
@@ -752,8 +752,8 @@ describe('Deterministic rules engine', () => {
     it('handles duplicate detection across matched/unmatched vendors, null safety, and 7-day recurring window', () => {
       // Shared vendor matcher never matches null/empty
       expect(isSameVendorForDuplicate({ vendor_id: null, vendor_name_norm: null }, { vendor_id: null, vendor_name_norm: null })).toBe(false);
-      expect(isSameVendorForDuplicate({ vendor_id: 'VND-001', vendor_name_norm: 'a' }, { vendor_id: 'VND-002', vendor_name_norm: 'a' })).toBe(false);
-      expect(isSameVendorForDuplicate({ vendor_id: 'VND-001', vendor_name_norm: 'northstar industrial supply' }, { vendor_id: null, vendor_name_norm: 'northstar industrial supply' })).toBe(true);
+      expect(isSameVendorForDuplicate({ vendor_id: 'VND001', vendor_name_norm: 'a' }, { vendor_id: 'VND002', vendor_name_norm: 'a' })).toBe(false);
+      expect(isSameVendorForDuplicate({ vendor_id: 'VND001', vendor_name_norm: 'northstar industrial supply' }, { vendor_id: null, vendor_name_norm: 'northstar industrial supply' })).toBe(true);
 
       // Suspected duplicate: same vendor + invoice number with different total
       const diffTotal = evaluateInvoiceDeterministic(
@@ -1055,12 +1055,12 @@ describe('Deterministic rules engine', () => {
           expect(result.vendor_match.score).toBeLessThanOrEqual(0.8);
           expect(result.vendor_match.candidates[0]).toEqual(
             expect.objectContaining({
-              vendor_id: 'VND-007',
+              vendor_id: 'VND007',
               vendor_name: 'Horizon Semiconductor Supply Inc',
               score: result.vendor_match.score,
             }),
           );
-          expect(result.vendor_match.notes[0]).toContain('VND-007');
+          expect(result.vendor_match.notes[0]).toContain('VND007');
           expect(result.vendor_match.notes[0]).toContain('Horizon Semiconductor Supply Inc');
           expect(result.decision_reasons.map((r) => r.signal_id)).toEqual(['vendor_lookalike']);
           expect(result.risk_score).toBe(75);

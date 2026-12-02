@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { GroundTruthEntry, ScenarioManifestEntry } from '@paypilot/shared';
+import type { GroundTruthEntry, ScenarioManifestEntry } from '@volt/shared';
 import { REPO_ROOT } from '../../src/config/env.js';
 import { renderDigitalInvoicePdf, renderImageOnlyPdf } from './layouts.js';
 import { renderScannedInvoicePng } from './scanned-renderer.js';

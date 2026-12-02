@@ -19,6 +19,16 @@ export const DEFAULT_RUN_CREATE_RATE_LIMIT = {
   windowMs: 60_000,
 } as const;
 
+export const DEFAULT_BATCH_RUN_CREATE_RATE_LIMIT = {
+  maxRequests: 30,
+  windowMs: 60_000,
+} as const;
+
+export const DEFAULT_RUN_RERUN_RATE_LIMIT = {
+  maxRequests: 30,
+  windowMs: 60_000,
+} as const;
+
 export const DEFAULT_DEMO_RESET_RATE_LIMIT = {
   maxRequests: 10,
   windowMs: 60_000,
@@ -29,12 +39,32 @@ export const DEFAULT_VENDOR_CREATE_RATE_LIMIT = {
   windowMs: 60_000,
 } as const;
 
+export const DEFAULT_VENDOR_UPDATE_RATE_LIMIT = {
+  maxRequests: 30,
+  windowMs: 60_000,
+} as const;
+
+export const DEFAULT_VENDOR_DELETE_RATE_LIMIT = {
+  maxRequests: 30,
+  windowMs: 60_000,
+} as const;
+
 export const DEFAULT_PO_EXTRACT_RATE_LIMIT = {
   maxRequests: 20,
   windowMs: 60_000,
 } as const;
 
 export const DEFAULT_PO_CREATE_RATE_LIMIT = {
+  maxRequests: 30,
+  windowMs: 60_000,
+} as const;
+
+export const DEFAULT_PO_UPDATE_RATE_LIMIT = {
+  maxRequests: 30,
+  windowMs: 60_000,
+} as const;
+
+export const DEFAULT_SETTINGS_UPDATE_RATE_LIMIT = {
   maxRequests: 30,
   windowMs: 60_000,
 } as const;

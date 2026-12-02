@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@paypilot/shared': path.resolve(import.meta.dirname, '../shared/src/index.ts'),
+      '@volt/shared': path.resolve(import.meta.dirname, '../shared/src/index.ts'),
     },
   },
   server: {

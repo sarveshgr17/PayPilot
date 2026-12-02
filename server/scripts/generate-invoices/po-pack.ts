@@ -7,7 +7,7 @@ import {
   type ExtractedInvoice,
   type ExtractedPurchaseOrder,
   type V11GroundTruth,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { REPO_ROOT } from '../../src/config/env.js';
 import { BUYER_ADDRESS, BUYER_NAME } from './scenarios.js';
 

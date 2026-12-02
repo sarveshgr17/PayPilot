@@ -137,6 +137,61 @@ const MIGRATIONS: ReadonlyArray<Migration> = [
       );
     `,
   },
+  {
+    id: '002_vendor_ids_without_hyphen',
+    sql: `
+      PRAGMA defer_foreign_keys = ON;
+
+      UPDATE purchase_orders
+      SET vendor_id = REPLACE(vendor_id, 'VND-', 'VND')
+      WHERE vendor_id LIKE 'VND-%'
+        AND NOT EXISTS (
+          SELECT 1 FROM vendors existing
+          WHERE existing.id = REPLACE(purchase_orders.vendor_id, 'VND-', 'VND')
+        );
+
+      UPDATE runs
+      SET vendor_id = REPLACE(vendor_id, 'VND-', 'VND')
+      WHERE vendor_id LIKE 'VND-%'
+        AND NOT EXISTS (
+          SELECT 1 FROM vendors existing
+          WHERE existing.id = REPLACE(runs.vendor_id, 'VND-', 'VND')
+        );
+
+      UPDATE vendors
+      SET id = REPLACE(id, 'VND-', 'VND')
+      WHERE id LIKE 'VND-%'
+        AND NOT EXISTS (
+          SELECT 1 FROM vendors existing
+          WHERE existing.id = REPLACE(vendors.id, 'VND-', 'VND')
+        );
+    `,
+  },
+  {
+    id: '003_merge_duplicate_legacy_vendor_ids',
+    sql: `
+      PRAGMA defer_foreign_keys = ON;
+
+      UPDATE purchase_orders
+      SET vendor_id = REPLACE(vendor_id, 'VND-', 'VND')
+      WHERE vendor_id LIKE 'VND-%';
+
+      UPDATE runs
+      SET vendor_id = REPLACE(vendor_id, 'VND-', 'VND')
+      WHERE vendor_id LIKE 'VND-%';
+
+      DELETE FROM vendors
+      WHERE id LIKE 'VND-%'
+        AND EXISTS (
+          SELECT 1 FROM vendors existing
+          WHERE existing.id = REPLACE(vendors.id, 'VND-', 'VND')
+        );
+
+      UPDATE vendors
+      SET id = REPLACE(id, 'VND-', 'VND')
+      WHERE id LIKE 'VND-%';
+    `,
+  },
 ];
 
 /**

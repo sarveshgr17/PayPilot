@@ -5,6 +5,13 @@ import { CLIENT_DIST_DIR, type AppEnv } from './config/env.js';
 import type { SqliteDb } from './db/connection.js';
 import { AdminSessionStore, createSiteAuthMiddleware } from './middleware/auth.js';
 import type { RateLimitRuleOptions } from './middleware/rate-limit.js';
+import {
+  createRequestLoggerMiddleware,
+  extractPathWithoutQuery,
+  getRequestId,
+  resolveStructuredLogSink,
+  type StructuredLogger,
+} from './middleware/request-logger.js';
 import type { PipelineEventBus } from './pipeline/event-bus.js';
 import type { PipelineQueue } from './pipeline/queue.js';
 import type { GeminiRetryDelayOptions, GeminiTextClient } from './services/gemini-client.js';
@@ -34,13 +41,21 @@ export interface CreateAppOptions {
   poExtractionCache?: BoundedPoExtractionCache;
   poExtractionTimeoutMs?: number;
   poExtractionRetry?: GeminiRetryDelayOptions;
+  pipelineConcurrency?: number;
+  requestLogger?: StructuredLogger;
   rateLimits?: {
     authLogin?: RateLimitRuleOptions;
     createRun?: RateLimitRuleOptions;
+    createBatchRun?: RateLimitRuleOptions;
+    rerunRun?: RateLimitRuleOptions;
     demoReset?: RateLimitRuleOptions;
     createVendor?: RateLimitRuleOptions;
+    updateVendor?: RateLimitRuleOptions;
+    deleteVendor?: RateLimitRuleOptions;
     extractPurchaseOrder?: RateLimitRuleOptions;
     createPurchaseOrder?: RateLimitRuleOptions;
+    updatePurchaseOrder?: RateLimitRuleOptions;
+    updateSettings?: RateLimitRuleOptions;
   };
 }
 
@@ -59,6 +74,12 @@ export function createApp(
   app.disable('x-powered-by');
   const trustProxy = (env as Partial<AppEnv>).trustProxy ?? false;
   app.set('trust proxy', trustProxy);
+  app.use(
+    createRequestLoggerMiddleware({
+      nodeEnv: env.nodeEnv,
+      logger: options.requestLogger,
+    }),
+  );
 
   const devAllowedOrigins = new Set([
     'http://localhost:5173',
@@ -161,6 +182,8 @@ export function createApp(
       eventBus,
       heartbeatIntervalMs: options.sseHeartbeatIntervalMs,
       createRunRateLimit: options.rateLimits?.createRun,
+      createBatchRunRateLimit: options.rateLimits?.createBatchRun,
+      rerunRunRateLimit: options.rateLimits?.rerunRun,
     }),
   );
   app.use(
@@ -174,8 +197,12 @@ export function createApp(
       poExtractionRetry: options.poExtractionRetry,
       rateLimits: {
         createVendor: options.rateLimits?.createVendor,
+        updateVendor: options.rateLimits?.updateVendor,
+        deleteVendor: options.rateLimits?.deleteVendor,
         extractPurchaseOrder: options.rateLimits?.extractPurchaseOrder,
         createPurchaseOrder: options.rateLimits?.createPurchaseOrder,
+        updatePurchaseOrder: options.rateLimits?.updatePurchaseOrder,
+        updateSettings: options.rateLimits?.updateSettings,
       },
     }),
   );
@@ -205,15 +232,42 @@ export function createApp(
     });
   }
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const errorLogger = resolveStructuredLogSink({
+    nodeEnv: env.nodeEnv,
+    logger: options.requestLogger,
+    fallbackConsole: 'error',
+  });
+
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const requestId = getRequestId(req);
+    const logError = (status: number, code: string, message: string): void => {
+      errorLogger({
+        level: 'error',
+        event: 'http_error',
+        request_id: requestId,
+        method: req.method,
+        path: extractPathWithoutQuery(req),
+        status,
+        error_code: code,
+        message,
+        timestamp: new Date().toISOString(),
+      });
+    };
+
     if (err instanceof UploadRejectedError) {
+      logError(err.status, err.code, err.message);
       sendApiError(res, err.status, err.code, err.message);
       return;
     }
     if (err instanceof SyntaxError && 'body' in err) {
-      sendApiError(res, 400, 'INVALID_JSON', 'Malformed JSON request body');
+      const msg = 'Malformed JSON request body';
+      logError(400, 'INVALID_JSON', msg);
+      sendApiError(res, 400, 'INVALID_JSON', msg);
       return;
     }
+    const unexpectedMsg =
+      err instanceof Error ? err.message : 'An unexpected server error occurred';
+    logError(500, 'INTERNAL_ERROR', unexpectedMsg);
     sendApiError(res, 500, 'INTERNAL_ERROR', 'An unexpected server error occurred');
   });
 

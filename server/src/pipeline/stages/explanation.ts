@@ -3,7 +3,7 @@ import type {
   PoMatchResult,
   RuleResult,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { AppEnv } from '../../config/env.js';
 import type { DecisionOutcome } from '../../rules/decision.js';
 import type { GeminiRetryDelayOptions, GeminiTextClient } from '../../services/gemini-client.js';

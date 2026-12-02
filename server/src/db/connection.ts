@@ -25,3 +25,31 @@ export function openDatabase(databasePath: string): SqliteDb {
   db.pragma('busy_timeout = 5000');
   return db;
 }
+
+/**
+ * Checkpoint WAL frames back into the primary SQLite database file (TRUNCATE) and close the connection.
+ */
+export function checkpointAndCloseDatabase(db: SqliteDb): {
+  checkpointed: boolean;
+} {
+  if (!db.open) {
+    return { checkpointed: false };
+  }
+
+  let checkpointed = false;
+  try {
+    const journalMode = db.pragma('journal_mode', { simple: true });
+    if (typeof journalMode === 'string' && journalMode.toLowerCase() === 'wal') {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      checkpointed = true;
+    }
+  } catch {
+    checkpointed = false;
+  } finally {
+    if (db.open) {
+      db.close();
+    }
+  }
+
+  return { checkpointed };
+}

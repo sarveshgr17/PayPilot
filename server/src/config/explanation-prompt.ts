@@ -6,7 +6,7 @@ import type {
   PoMatchResult,
   RuleResult,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 
 export interface StructuredExplanationContext {
   decision: Decision;

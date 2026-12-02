@@ -12,12 +12,12 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
       <div className="min-w-0">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
         {description ? (
-          <p className="mt-1 text-xs text-slate-500">{description}</p>
+          <p className="mt-1 text-sm text-slate-500">{description}</p>
         ) : null}
       </div>
 
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>
       ) : null}
     </header>
   );

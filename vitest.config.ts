@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: {
-      '@paypilot/shared': resolve(import.meta.dirname, 'shared/src/index.ts'),
+      '@volt/shared': resolve(import.meta.dirname, 'shared/src/index.ts'),
     },
   },
   test: {

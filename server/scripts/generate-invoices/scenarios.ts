@@ -8,7 +8,7 @@ import {
   type PurchaseOrder,
   type ScenarioManifestEntry,
   type Vendor,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   SEED_PURCHASE_ORDERS,
   SEED_VENDORS,
@@ -76,13 +76,13 @@ function poLinesToPrintable(po: PurchaseOrder): PrintableLineItem[] {
 }
 
 const VENDOR_ADDRESSES: Record<string, string> = {
-  'VND-001': '420 Industrial Pkwy, Suite 210, Chicago, IL 60607',
-  'VND-002': '1850 Precision Way, Portland, OR 97209',
-  'VND-003': '910 Commerce Dr, Charlotte, NC 28202',
-  'VND-004': '100 Market St, Floor 12, San Francisco, CA 94105',
-  'VND-005': '740 Harbor Blvd, Seattle, WA 98134',
-  'VND-006': '315 Redwood Ave, Austin, TX 78701',
-  'VND-007-FAKE': '880 Silicon Valley Blvd, San Jose, CA 95110',
+  'VND001': '420 Industrial Pkwy, Suite 210, Chicago, IL 60607',
+  'VND002': '1850 Precision Way, Portland, OR 97209',
+  'VND003': '910 Commerce Dr, Charlotte, NC 28202',
+  'VND004': '100 Market St, Floor 12, San Francisco, CA 94105',
+  'VND005': '740 Harbor Blvd, Seattle, WA 98134',
+  'VND006': '315 Redwood Ave, Austin, TX 78701',
+  'VND007-FAKE': '880 Silicon Valley Blvd, San Jose, CA 95110',
 };
 
 export const BUYER_NAME = 'Meridian Ops Inc.';
@@ -95,28 +95,28 @@ export const SCENARIO_8_DUMMY_TAX_ID = '51-8299999';
  * Build all 10 canonical test-pack invoice specs directly from seed records.
  */
 export function buildTestPackSpecs(): InvoiceSpec[] {
-  const v1 = requireVendor('VND-001');
+  const v1 = requireVendor('VND001');
   const po1 = requirePo('PO-2026-1001');
 
-  const v2 = requireVendor('VND-002');
+  const v2 = requireVendor('VND002');
   const po2 = requirePo('PO-2026-1002');
 
-  const v3 = requireVendor('VND-003');
+  const v3 = requireVendor('VND003');
   const po3 = requirePo('PO-2026-1003');
 
-  const v4 = requireVendor('VND-004');
+  const v4 = requireVendor('VND004');
   const po4 = requirePo('PO-2026-1004');
 
-  const v5 = requireVendor('VND-005');
+  const v5 = requireVendor('VND005');
   const po6 = requirePo('PO-2026-1006'); // Scenario 7 (Vendor E / PO-2026-1006)
 
-  const v6 = requireVendor('VND-006');
+  const v6 = requireVendor('VND006');
   const po5 = requirePo('PO-2026-1005'); // Scenario 6 (Vendor F / PO-2026-1005)
 
   const po7 = requirePo('PO-2026-1007'); // Scenario 8 (Vendor G / PO-2026-1007)
 
   // Verify Scenario 8 lookalike similarity before building the pack.
-  verifyScenario8VendorSimilarity(SCENARIO_8_FAKE_VENDOR_NAME, 'VND-007');
+  verifyScenario8VendorSimilarity(SCENARIO_8_FAKE_VENDOR_NAME, 'VND007');
 
   // Scenario 2: +1.5% Shipping & Handling ($30.00 on $2,000.00 PO)
   const scenario2ShippingCents = Math.round((po2.total_cents * 150) / 10_000);
@@ -334,7 +334,7 @@ export function buildTestPackSpecs(): InvoiceSpec[] {
       scenario_id: '5',
       title: 'Duplicate resubmission',
       description:
-        'Same vendor (VND-001), PO (PO-2026-1001), invoice number (NS-2026-1001), and total ($2,160.00) as Scenario 1, rendered in a different layout with distinct bytes.',
+        'Same vendor (VND001), PO (PO-2026-1001), invoice number (NS-2026-1001), and total ($2,160.00) as Scenario 1, rendered in a different layout with distinct bytes.',
       file_name: 'scenario-5.pdf',
       layout: 'modern_two_column_footer_po',
       vendor_id: v1.id,
@@ -414,7 +414,7 @@ export function buildTestPackSpecs(): InvoiceSpec[] {
       layout: 'itemised_tax_separated',
       vendor_id: null,
       vendor_name_printed: SCENARIO_8_FAKE_VENDOR_NAME,
-      vendor_address_printed: VENDOR_ADDRESSES['VND-007-FAKE'] ?? '',
+      vendor_address_printed: VENDOR_ADDRESSES['VND007-FAKE'] ?? '',
       vendor_tax_id_printed: SCENARIO_8_DUMMY_TAX_ID,
       po_id: po7.id,
       po_printed: po7.id,

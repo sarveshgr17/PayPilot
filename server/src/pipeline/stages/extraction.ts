@@ -1,4 +1,4 @@
-import type { ExtractedInvoice } from '@paypilot/shared';
+import type { ExtractedInvoice } from '@volt/shared';
 import type { AppEnv } from '../../config/env.js';
 import type { SqliteDb } from '../../db/connection.js';
 import type { GeminiRetryDelayOptions, GeminiTextClient } from '../../services/gemini-client.js';

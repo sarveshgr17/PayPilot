@@ -1,4 +1,4 @@
-import type { ExtractedInvoice, NormalisedInvoice } from '@paypilot/shared';
+import type { ExtractedInvoice, NormalisedInvoice } from '@volt/shared';
 import { normaliseInvoice } from '../../rules/normalisation.js';
 
 export interface NormalisationStageResult {

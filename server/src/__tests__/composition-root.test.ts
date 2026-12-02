@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HealthResponseSchema, type ExtractedInvoice } from '@paypilot/shared';
+import { HealthResponseSchema, type ExtractedInvoice } from '@volt/shared';
 import { createApp } from '../app.js';
 import { loadEnv } from '../config/env.js';
 import { ensureDirectoryExists, openDatabase, type SqliteDb } from '../db/connection.js';
@@ -74,7 +74,7 @@ describe('D3: server composition root and HTTP app separation', () => {
   });
 
   it('keeps createApp limited to HTTP construction without running recovery or creating a duplicate queue, and serves /api/health on a cleanly migrated DB', async () => {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-d3-http-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-d3-http-'));
     tempDirs.push(tempDir);
 
     const dbPath = path.join(tempDir, 'app.db');
@@ -143,7 +143,7 @@ describe('D3: server composition root and HTTP app separation', () => {
   });
 
   it('boots cleanly from index.ts on an empty migrated database, serves /api/health, and does not attach process signal handlers on import', async () => {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-d3-fresh-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-d3-fresh-'));
     tempDirs.push(tempDir);
 
     const sigintBefore = process.listenerCount('SIGINT');
@@ -178,7 +178,7 @@ describe('D3: server composition root and HTTP app separation', () => {
   });
 
   it('executes recovery exactly once through the single shared queue on index.ts boot without duplicate execution or duplicate billing', async () => {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-d3-once-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-d3-once-'));
     tempDirs.push(tempDir);
 
     const dbPath = path.join(tempDir, 'boot.db');

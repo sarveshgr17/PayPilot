@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ExtractedInvoice, NormalisedInvoice, RuleResult } from '@paypilot/shared';
+import type { ExtractedInvoice, NormalisedInvoice, RuleResult } from '@volt/shared';
 import { openDatabase, type SqliteDb } from '../db/connection.js';
 import { getCachedExtraction, putCachedExtraction } from '../db/extraction-cache.repo.js';
 import { runMigrations } from '../db/migrations.js';
@@ -98,7 +98,7 @@ describe('Database migrations, repositories, and seed data', () => {
   const dbs: SqliteDb[] = [];
 
   function createIsolatedDb(): { db: SqliteDb; tempDir: string } {
-    const tempDir = mkdtempSync(path.join(tmpdir(), 'paypilot-phase1-'));
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'volt-phase1-'));
     tempDirs.push(tempDir);
     const db = openDatabase(path.join(tempDir, 'test.db'));
     dbs.push(db);
@@ -118,7 +118,11 @@ describe('Database migrations, repositories, and seed data', () => {
     const { db } = createIsolatedDb();
 
     const first = runMigrations(db);
-    expect(first).toEqual(['001_initial_schema']);
+    expect(first).toEqual([
+      '001_initial_schema',
+      '002_vendor_ids_without_hyphen',
+      '003_merge_duplicate_legacy_vendor_ids',
+    ]);
 
     const tables = (
       db
@@ -167,6 +171,64 @@ describe('Database migrations, repositories, and seed data', () => {
     // Re-running migrations must be a no-op and preserve existing data.
     const second = runMigrations(db);
     expect(second).toEqual([]);
+
+    // Verify 002_vendor_ids_without_hyphen migrates legacy VND-### IDs across vendors, POs, and runs
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      INSERT INTO vendors (id, name, normalized_name, aliases, tax_id, status, created_at)
+      VALUES ('VND-888', 'Legacy Hyphen Supplier Inc', 'legacy hyphen supplier', '[]', '123456789', 'approved', '2026-01-01T00:00:00.000Z');
+      INSERT INTO purchase_orders (id, vendor_id, currency, line_items, subtotal_cents, tax_cents, total_cents, valid_from, valid_until, status, created_at)
+      VALUES ('PO-LEGACY-888', 'VND-888', 'USD', '[]', 1000, 0, 1000, '2026-01-01', '2027-01-01', 'open', '2026-01-01T00:00:00.000Z');
+      DELETE FROM _migrations WHERE id = '002_vendor_ids_without_hyphen';
+      PRAGMA foreign_keys = ON;
+    `);
+    db.prepare(
+      `INSERT INTO runs (id, status, origin, file_name, file_path, vendor_id, settings_snapshot, created_at)
+       VALUES ('run-legacy-888', 'completed', 'sample', 'legacy.pdf', 'legacy.pdf', ?, ?, '2026-01-01T00:00:00.000Z')`,
+    ).run('VND-888', JSON.stringify(DEFAULT_SETTINGS));
+    const migrated = runMigrations(db);
+    expect(migrated).toEqual(['002_vendor_ids_without_hyphen']);
+    expect(getVendorById(db, 'VND888')?.name).toBe('Legacy Hyphen Supplier Inc');
+    expect(getVendorById(db, 'VND-888')).toBeNull();
+    expect(getPurchaseOrderById(db, 'PO-LEGACY-888')?.vendor_id).toBe('VND888');
+    expect(getRunById(db, 'run-legacy-888')?.vendor_id).toBe('VND888');
+    db.exec(`
+      DELETE FROM runs WHERE id = 'run-legacy-888';
+      DELETE FROM purchase_orders WHERE id = 'PO-LEGACY-888';
+      DELETE FROM vendors WHERE id = 'VND888';
+    `);
+    expect(listVendors(db)).toHaveLength(13);
+
+    // Verify 003_merge_duplicate_legacy_vendor_ids heals colliding VND-### + VND### twins and uncolliding VND-### rows
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      INSERT INTO vendors (id, name, normalized_name, aliases, tax_id, status, created_at)
+      VALUES
+        ('VND777', 'Duplicate Twin Corp', 'duplicate twin', '[]', '777777777', 'approved', '2026-01-01T00:00:00.000Z'),
+        ('VND-777', 'Duplicate Twin Corp', 'duplicate twin', '[]', '777777777', 'approved', '2026-01-01T00:00:00.000Z'),
+        ('VND-776', 'Solo Legacy Corp', 'solo legacy', '[]', '776776776', 'approved', '2026-01-01T00:00:00.000Z');
+      INSERT INTO purchase_orders (id, vendor_id, currency, line_items, subtotal_cents, tax_cents, total_cents, valid_from, valid_until, status, created_at)
+      VALUES ('PO-DUP-777', 'VND-777', 'USD', '[]', 1000, 0, 1000, '2026-01-01', '2027-01-01', 'open', '2026-01-01T00:00:00.000Z');
+      DELETE FROM _migrations WHERE id = '003_merge_duplicate_legacy_vendor_ids';
+      PRAGMA foreign_keys = ON;
+    `);
+    db.prepare(
+      `INSERT INTO runs (id, status, origin, file_name, file_path, vendor_id, settings_snapshot, created_at)
+       VALUES ('run-dup-777', 'completed', 'sample', 'dup.pdf', 'dup.pdf', ?, ?, '2026-01-01T00:00:00.000Z')`,
+    ).run('VND-777', JSON.stringify(DEFAULT_SETTINGS));
+    const merged = runMigrations(db);
+    expect(merged).toEqual(['003_merge_duplicate_legacy_vendor_ids']);
+    expect(getVendorById(db, 'VND-777')).toBeNull();
+    expect(getVendorById(db, 'VND777')?.name).toBe('Duplicate Twin Corp');
+    expect(getVendorById(db, 'VND-776')).toBeNull();
+    expect(getVendorById(db, 'VND776')?.name).toBe('Solo Legacy Corp');
+    expect(getPurchaseOrderById(db, 'PO-DUP-777')?.vendor_id).toBe('VND777');
+    expect(getRunById(db, 'run-dup-777')?.vendor_id).toBe('VND777');
+    db.exec(`
+      DELETE FROM runs WHERE id = 'run-dup-777';
+      DELETE FROM purchase_orders WHERE id = 'PO-DUP-777';
+      DELETE FROM vendors WHERE id IN ('VND777', 'VND776');
+    `);
     expect(listVendors(db)).toHaveLength(13);
 
     // Constraint checks: invalid vendor status, negative PO amount, invalid FK.
@@ -196,7 +258,7 @@ describe('Database migrations, repositories, and seed data', () => {
           `INSERT INTO purchase_orders (
              id, vendor_id, currency, line_items, subtotal_cents, tax_cents, total_cents,
              valid_from, valid_until, status, created_at
-           ) VALUES ('PO-DATE-BAD', 'VND-001', 'USD', '[]', 100, 0, 100, '2026-12-31', '2026-01-01', 'open', '2026-01-01T00:00:00.000Z')`,
+           ) VALUES ('PO-DATE-BAD', 'VND001', 'USD', '[]', 100, 0, 100, '2026-12-31', '2026-01-01', 'open', '2026-01-01T00:00:00.000Z')`,
         )
         .run(),
     ).toThrow();
@@ -311,18 +373,18 @@ describe('Database migrations, repositories, and seed data', () => {
     expect(getAllSettings(db)).toEqual(DEFAULT_SETTINGS);
 
     // Cross-check key spec scenario and reference records.
-    expect(getVendorById(db, 'VND-008')?.status).toBe('blocked');
-    expect(getVendorById(db, 'VND-009')?.tax_id).toBeNull();
-    expect(getPurchaseOrderById(db, 'PO-2026-1001')?.vendor_id).toBe('VND-001');
+    expect(getVendorById(db, 'VND008')?.status).toBe('blocked');
+    expect(getVendorById(db, 'VND009')?.tax_id).toBeNull();
+    expect(getPurchaseOrderById(db, 'PO-2026-1001')?.vendor_id).toBe('VND001');
     expect(getPurchaseOrderById(db, 'PO-2026-1004')).toMatchObject({
-      vendor_id: 'VND-004',
+      vendor_id: 'VND004',
       total_cents: 1_000_000,
       tax_cents: 0,
       status: 'open',
     });
-    expect(getPurchaseOrderById(db, 'PO-2026-1005')?.vendor_id).toBe('VND-006'); // Scenario 6 Vendor F
-    expect(getPurchaseOrderById(db, 'PO-2026-1006')?.vendor_id).toBe('VND-005'); // Scenario 7 Vendor E
-    expect(getPurchaseOrderById(db, 'PO-2026-1007')?.vendor_id).toBe('VND-007'); // Scenario 8 Vendor G
+    expect(getPurchaseOrderById(db, 'PO-2026-1005')?.vendor_id).toBe('VND006'); // Scenario 6 Vendor F
+    expect(getPurchaseOrderById(db, 'PO-2026-1006')?.vendor_id).toBe('VND005'); // Scenario 7 Vendor E
+    expect(getPurchaseOrderById(db, 'PO-2026-1007')?.vendor_id).toBe('VND007'); // Scenario 8 Vendor G
     expect(getPurchaseOrderById(db, 'PO-2026-1008')?.status).toBe('closed');
     expect(getPurchaseOrderById(db, 'PO-2026-1009')?.valid_until).toBe('2025-12-31');
     expect(countRuns(db)).toBe(0);
@@ -364,7 +426,7 @@ describe('Database migrations, repositories, and seed data', () => {
       });
       updateRun(db, id, {
         status: opts.status,
-        vendor_id: 'VND-004',
+        vendor_id: 'VND004',
         vendor_name_norm: 'summit cloud infrastructure',
         po_id: 'PO-2026-1004',
         invoice_number_norm: `INV-${id}`,
@@ -430,7 +492,7 @@ describe('Database migrations, repositories, and seed data', () => {
     });
     updateRun(db, 's1-run', {
       status: 'completed',
-      vendor_id: 'VND-001',
+      vendor_id: 'VND001',
       vendor_name_norm: 'northstar industrial supply',
       po_id: 'PO-2026-1001',
       invoice_number_norm: 'NS1001',
@@ -455,7 +517,7 @@ describe('Database migrations, repositories, and seed data', () => {
     });
     updateRun(db, 's5-run', {
       status: 'completed',
-      vendor_id: 'VND-001',
+      vendor_id: 'VND001',
       vendor_name_norm: 'northstar industrial supply',
       po_id: 'PO-2026-1001',
       invoice_number_norm: 'NS1001',
@@ -480,7 +542,7 @@ describe('Database migrations, repositories, and seed data', () => {
     });
     updateRun(db, 'flag-rejected-run', {
       status: 'completed',
-      vendor_id: 'VND-001',
+      vendor_id: 'VND001',
       po_id: 'PO-2026-1001',
       invoice_number_norm: 'NS1002',
       invoice_total_cents: 50_000,
@@ -513,7 +575,7 @@ describe('Database migrations, repositories, and seed data', () => {
     });
     updateRun(db, 'null-qty-run', {
       status: 'completed',
-      vendor_id: 'VND-004',
+      vendor_id: 'VND004',
       po_id: 'PO-2026-1004',
       invoice_number_norm: 'SC400',
       invoice_total_cents: 25_000,
@@ -640,7 +702,7 @@ describe('Database migrations, repositories, and seed data', () => {
       runId: 'run-detail-1',
       stage: 'vendor_check',
       status: 'success',
-      output: { outcome: 'exact_or_alias_match', vendor_id: 'VND-004' },
+      output: { outcome: 'exact_or_alias_match', vendor_id: 'VND004' },
       error: null,
       endedAt: '2026-11-10T10:00:02.200Z',
       durationMs: 100,
@@ -672,7 +734,7 @@ describe('Database migrations, repositories, and seed data', () => {
 
     updateRun(db, 'run-detail-1', {
       status: 'completed',
-      vendor_id: 'VND-004',
+      vendor_id: 'VND004',
       vendor_name_norm: 'summit cloud infrastructure',
       po_id: 'PO-2026-1004',
       invoice_number_norm: 'INV4001',
@@ -690,7 +752,7 @@ describe('Database migrations, repositories, and seed data', () => {
     expect(detail).not.toBeNull();
     expect(detail?.extracted?.invoice_number.value).toBe('INV-4001');
     expect(detail?.normalised?.total_cents).toBe(400_000);
-    expect(detail?.vendor_match?.vendor_id).toBe('VND-004');
+    expect(detail?.vendor_match?.vendor_id).toBe('VND004');
     expect(detail?.po_match?.po_id).toBe('PO-2026-1004');
     expect(detail?.rules).toHaveLength(1);
     expect(detail?.stage_logs.at(-1)?.status).toBe('skipped');
@@ -734,7 +796,7 @@ describe('Database migrations, repositories, and seed data', () => {
           file_name: 'history-sample.pdf',
           file_path: historyPdfPath,
           file_hash: 'hash-hist-1',
-          vendor_id: 'VND-101',
+          vendor_id: 'VND101',
           vendor_name_norm: 'meridian janitorial partners',
           po_id: 'PO-2026-2001',
           invoice_number_norm: 'HIST001',
@@ -875,7 +937,7 @@ describe('Database migrations, repositories, and seed data', () => {
           file_name: 'history-sample.pdf',
           file_path: historyPdfPath,
           file_hash: 'hash-ok',
-          vendor_id: 'VND-101',
+          vendor_id: 'VND101',
           vendor_name_norm: 'meridian janitorial partners',
           po_id: 'PO-2026-2001',
           invoice_number_norm: 'HIST001',
@@ -999,7 +1061,7 @@ describe('Database migrations, repositories, and seed data', () => {
 
     insertPurchaseOrderIfAbsent(db, {
       id: 'PO-2026-FRAC',
-      vendor_id: 'VND-001',
+      vendor_id: 'VND001',
       currency: 'USD',
       line_items: [
         {

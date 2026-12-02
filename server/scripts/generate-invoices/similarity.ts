@@ -1,4 +1,4 @@
-import type { Vendor } from '@paypilot/shared';
+import type { Vendor } from '@volt/shared';
 import { SEED_VENDORS } from '../../src/db/seed-data.js';
 import {
   normalizeVendorName,

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { NormalisedInvoiceSchema, type PurchaseOrderWithBalance } from '@paypilot/shared';
+import { NormalisedInvoiceSchema, type PurchaseOrderWithBalance } from '@volt/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase } from '../db/connection.js';
 import { runMigrations } from '../db/migrations.js';
@@ -28,7 +28,7 @@ const openServers: TestServer[] = [];
 const tempDirs: string[] = [];
 
 async function startTestApp(options: CreateAppOptions = {}): Promise<TestServer> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'paypilot-po-save-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'volt-po-save-'));
   tempDirs.push(dir);
   const dbPath = path.join(dir, 'test.db');
   const uploadDir = path.join(dir, 'uploads');
@@ -90,7 +90,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: 'po 2026 2501',
-        vendor_id: 'VND-001',
+        vendor_id: 'VND001',
         currency: 'USD',
         valid_from: '2026-01-01',
         valid_until: '2027-12-31',
@@ -152,7 +152,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       {
         outcome: 'exact_or_alias_match',
         matched_vendor: {
-          id: 'VND-001',
+          id: 'VND001',
           name: 'Northstar Industrial Supply Inc',
           normalized_name: 'northstar industrial supply',
           aliases: [],
@@ -178,7 +178,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: 'PO-2025-9999',
-        vendor_id: 'VND-002',
+        vendor_id: 'VND002',
         currency: 'USD',
         valid_from: '2025-01-01',
         valid_until: '2025-12-31',
@@ -226,7 +226,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           po_reference: altSpelling,
-          vendor_id: 'VND-001',
+          vendor_id: 'VND001',
           currency: 'USD',
           valid_from: '2026-01-01',
           valid_until: '2027-01-01',
@@ -245,7 +245,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: `PO-${'1'.repeat(65)}`,
-        vendor_id: 'VND-001',
+        vendor_id: 'VND001',
         currency: 'USD',
         valid_from: '2026-01-01',
         valid_until: '2027-01-01',
@@ -263,7 +263,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: 'PO-2026-8802',
-        vendor_id: 'VND-001',
+        vendor_id: 'VND001',
         currency: 'EUR',
         valid_from: '2026-01-01',
         valid_until: '2027-01-01',
@@ -281,7 +281,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: 'PO-2026-8803',
-        vendor_id: 'VND-001',
+        vendor_id: 'VND001',
         currency: 'USD',
         valid_from: '2026-02-30',
         valid_until: '2027-01-01',
@@ -298,7 +298,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: 'PO-2026-8804',
-        vendor_id: 'VND-001',
+        vendor_id: 'VND001',
         currency: 'USD',
         valid_from: '2027-05-01',
         valid_until: '2027-01-01',
@@ -316,7 +316,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: 'PO-2026-8805',
-        vendor_id: 'VND-001',
+        vendor_id: 'VND001',
         currency: 'USD',
         valid_from: '2026-01-01',
         valid_until: '2027-01-01',
@@ -334,7 +334,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         po_reference: 'PO-2026-8806',
-        vendor_id: 'VND-001',
+        vendor_id: 'VND001',
         currency: 'USD',
         valid_from: '2026-01-01',
         valid_until: '2027-01-01',
@@ -362,7 +362,7 @@ describe('V1.1 Purchase Order saving and validation (POST /api/purchase-orders)'
 
     const payload = {
       po_reference: 'PO-2026-9901',
-      vendor_id: 'VND-001',
+      vendor_id: 'VND001',
       currency: 'USD',
       valid_from: '2026-01-01',
       valid_until: '2027-01-01',

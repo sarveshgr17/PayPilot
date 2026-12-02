@@ -5,7 +5,7 @@ import {
   type PurchaseOrder,
   type Vendor,
   type VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { canonicalAlnum } from './normalisation.js';
 
 function lookupPo(

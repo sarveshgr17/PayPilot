@@ -14,7 +14,11 @@ import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import multer, { MulterError } from 'multer';
 import { PDFDocument } from 'pdf-lib';
-import { ScenarioManifestEntrySchema, type ScenarioManifestEntry } from '@paypilot/shared';
+import {
+  MAX_BATCH_UPLOAD_FILES,
+  ScenarioManifestEntrySchema,
+  type ScenarioManifestEntry,
+} from '@volt/shared';
 import { REPO_ROOT } from '../config/env.js';
 
 export const DEFAULT_TEST_INVOICES_DIR = path.join(REPO_ROOT, 'server', 'test-invoices');
@@ -345,6 +349,119 @@ export function createPdfUploadMiddleware(options: {
           next(new UploadRejectedError(400, 'INVALID_UPLOAD', err.message));
           return;
         }
+        next(err);
+        return;
+      }
+
+      next();
+    });
+  };
+}
+
+/**
+ * Disk-backed batch PDF Multer middleware for POST /api/runs/batch supporting
+ * up to MAX_BATCH_UPLOAD_FILES under field "files", with automatic temp cleanup on any failure.
+ */
+export function createBatchPdfUploadMiddleware(options: {
+  uploadDir: string;
+  getMaxUploadSizeMb: () => number;
+  maxFiles?: number;
+}) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const resolvedUploadDir = path.resolve(options.uploadDir);
+    mkdirSync(resolvedUploadDir, { recursive: true });
+
+    const maxBytes = options.getMaxUploadSizeMb() * 1024 * 1024;
+    const maxFiles = options.maxFiles ?? MAX_BATCH_UPLOAD_FILES;
+    const allocatedTempPaths: string[] = [];
+
+    const cleanupUnfinalizedTemps = (): void => {
+      if (finalizedUploadRequests.has(req)) {
+        return;
+      }
+      for (const tempPath of allocatedTempPaths) {
+        safeUnlink(tempPath);
+      }
+      if (Array.isArray(req.files)) {
+        for (const file of req.files) {
+          safeUnlink(file.path);
+        }
+      }
+    };
+
+    req.once('aborted', cleanupUnfinalizedTemps);
+    req.once('close', () => {
+      if (!req.complete) {
+        cleanupUnfinalizedTemps();
+      }
+    });
+    res.once('close', cleanupUnfinalizedTemps);
+
+    const storage = multer.diskStorage({
+      destination: (_req, _file, cb) => {
+        cb(null, resolvedUploadDir);
+      },
+      filename: (_req, _file, cb) => {
+        const tempName = `.upload-${randomUUID()}.part`;
+        const fullTempPath = path.join(resolvedUploadDir, tempName);
+        allocatedTempPaths.push(fullTempPath);
+        cb(null, tempName);
+      },
+    });
+
+    const upload = multer({
+      storage,
+      limits: {
+        fileSize: maxBytes,
+        files: maxFiles,
+        fields: 5,
+        fieldSize: 16 * 1024,
+        parts: maxFiles + 5,
+      },
+      fileFilter: (_req, file, cb) => {
+        if (!isPdfMimeAndExtension(file)) {
+          cb(
+            new UploadRejectedError(
+              400,
+              'INVALID_FILE_TYPE',
+              'Only PDF uploads (.pdf with application/pdf MIME type) are accepted',
+            ),
+          );
+          return;
+        }
+        cb(null, true);
+      },
+    }).array('files', maxFiles);
+
+    upload(req, res, (err: unknown) => {
+      if (err) {
+        cleanupUnfinalizedTemps();
+
+        if (err instanceof MulterError) {
+          if (err.code === 'LIMIT_FILE_SIZE') {
+            next(
+              new UploadRejectedError(
+                413,
+                'FILE_TOO_LARGE',
+                `One or more uploaded files exceed the ${String(options.getMaxUploadSizeMb())} MB limit`,
+              ),
+            );
+            return;
+          }
+          if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+            next(
+              new UploadRejectedError(
+                400,
+                'INVALID_REQUEST',
+                `Batch upload supports at most ${String(maxFiles)} PDF files under field "files"`,
+              ),
+            );
+            return;
+          }
+          next(new UploadRejectedError(400, 'INVALID_REQUEST', err.message));
+          return;
+        }
+
         next(err);
         return;
       }

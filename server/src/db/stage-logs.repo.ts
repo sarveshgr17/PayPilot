@@ -2,7 +2,7 @@ import {
   StageLogRecordSchema,
   type StageLogRecord,
   type StageName,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from './connection.js';
 
 interface StageLogRow {

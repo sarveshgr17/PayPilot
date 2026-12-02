@@ -8,7 +8,7 @@ import {
   type PoMatchResult,
   type VendorMatchOutcome,
   type VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { decideOutcome } from '../rules/decision.js';
 
 function makeVendorMatch(

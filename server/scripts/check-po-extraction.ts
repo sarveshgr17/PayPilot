@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { V11GroundTruthSchema, type ExtractedPurchaseOrder } from '@paypilot/shared';
+import { V11GroundTruthSchema, type ExtractedPurchaseOrder } from '@volt/shared';
 import { loadEnv, REPO_ROOT } from '../src/config/env.js';
 import { openDatabase } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrations.js';

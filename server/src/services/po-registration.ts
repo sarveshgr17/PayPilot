@@ -1,10 +1,14 @@
 import {
   CreatePurchaseOrderRequestSchema,
   PO_REFERENCE_MAX_LENGTH,
+  UpdatePurchaseOrderRequestSchema,
   type PurchaseOrderWithBalance,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from '../db/connection.js';
-import { createPurchaseOrderTransactionally } from '../db/purchase-orders.repo.js';
+import {
+  createPurchaseOrderTransactionally,
+  updatePurchaseOrderTransactionally,
+} from '../db/purchase-orders.repo.js';
 import { getAllSettings } from '../db/settings.repo.js';
 import { getVendorById } from '../db/vendors.repo.js';
 import { canonicalAlnum, normalizePoReference } from '../rules/normalisation.js';
@@ -197,4 +201,59 @@ export function registerPurchaseOrder(
       created_at: nowFn(),
     };
   });
+}
+
+/**
+ * Validate partial updates (status / valid_until calendar & range invariants) and persist PO changes.
+ */
+export function updatePurchaseOrder(
+  db: SqliteDb,
+  poId: string,
+  rawPayload: unknown,
+): PurchaseOrderWithBalance {
+  const parsed = UpdatePurchaseOrderRequestSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    throw new PoRegistrationError(
+      400,
+      'INVALID_REQUEST',
+      parsed.error.issues[0]?.message ?? 'Invalid purchase order update payload',
+      parsed.error.issues,
+    );
+  }
+
+  const input = parsed.data;
+  const updated = updatePurchaseOrderTransactionally(db, poId, (existing) => {
+    const nextValidUntil = input.valid_until ?? existing.valid_until;
+    if (input.valid_until !== undefined) {
+      if (!isStrictIsoCalendarDate(nextValidUntil)) {
+        throw new PoRegistrationError(
+          400,
+          'INVALID_REQUEST',
+          'valid_until must be a valid YYYY-MM-DD calendar date',
+        );
+      }
+      if (existing.valid_from > nextValidUntil) {
+        throw new PoRegistrationError(
+          400,
+          'INVALID_REQUEST',
+          `valid_until (${nextValidUntil}) cannot be earlier than valid_from (${existing.valid_from})`,
+        );
+      }
+    }
+
+    return {
+      status: input.status ?? existing.status,
+      valid_until: nextValidUntil,
+    };
+  });
+
+  if (!updated) {
+    throw new PoRegistrationError(
+      404,
+      'PO_NOT_FOUND',
+      `Purchase order "${poId}" was not found`,
+    );
+  }
+
+  return updated;
 }

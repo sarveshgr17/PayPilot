@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { HealthResponseSchema } from '@paypilot/shared';
+import { HealthResponseSchema } from '@volt/shared';
 import type { AppEnv } from '../config/env.js';
 import type { SqliteDb } from '../db/connection.js';
 import { checkDatabaseReadHealth } from '../db/health.js';

@@ -1,16 +1,17 @@
 import { Link, useNavigate } from 'react-router-dom';
-import type { RunRecord, Vendor } from '@paypilot/shared';
+import type {
+  RunRecord,
+  RunSortField,
+  SortDirection,
+  Vendor,
+} from '@volt/shared';
 import {
   formatDateShort,
   resolveRunVendorDisplay,
 } from '../../lib/format';
-import {
-  sortRunsOnPage,
-  type HistorySortField,
-  type SortDirection,
-} from '../../lib/history-sort';
 import { DecisionBadge } from '../common/DecisionBadge';
 import { MoneyText } from '../common/MoneyText';
+import { TablePaginationFooter } from '../common/TablePaginationFooter';
 
 interface RunsTableProps {
   items: ReadonlyArray<RunRecord>;
@@ -18,10 +19,11 @@ interface RunsTableProps {
   page: number;
   pageSize: number;
   vendorsById: ReadonlyMap<string, Vendor>;
-  sortField: HistorySortField;
+  sortField: RunSortField;
   sortDirection: SortDirection;
-  onSortChange: (field: HistorySortField) => void;
+  onSortChange: (field: RunSortField) => void;
   onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
 }
 
 export function RunsTable({
@@ -34,24 +36,23 @@ export function RunsTable({
   sortDirection,
   onSortChange,
   onPageChange,
+  onPageSizeChange,
 }: RunsTableProps) {
   const navigate = useNavigate();
-  const sorted = sortRunsOnPage(items, sortField, sortDirection, vendorsById);
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  const getAriaSort = (field: HistorySortField): 'ascending' | 'descending' | 'none' => {
+  const getAriaSort = (field: RunSortField): 'ascending' | 'descending' | 'none' => {
     if (sortField !== field) return 'none';
     return sortDirection === 'asc' ? 'ascending' : 'descending';
   };
 
-  const renderSortButton = (field: HistorySortField, label: string, alignRight = false) => {
+  const renderSortButton = (field: RunSortField, label: string, alignRight = false) => {
     const active = sortField === field;
     const indicator = active ? (sortDirection === 'asc' ? ' ↑' : ' ↓') : '';
     return (
       <button
         type="button"
         onClick={() => onSortChange(field)}
-        className={`inline-flex items-center gap-0.5 font-semibold uppercase tracking-wide hover:text-slate-900 ${
+        className={`inline-flex items-center gap-0.5 rounded text-xs font-semibold uppercase tracking-wider hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
           alignRight ? 'ml-auto' : ''
         } ${active ? 'text-slate-900' : 'text-slate-500'}`}
       >
@@ -64,46 +65,39 @@ export function RunsTable({
   };
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 text-xs text-slate-500">
-        <span>
-          Showing <strong className="text-slate-800">{String(items.length)}</strong> of{' '}
-          <strong className="text-slate-800">{String(total)}</strong> invoices
-        </span>
-      </div>
-
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px]">
-              <th scope="col" aria-sort={getAriaSort('invoice_number')} className="px-4 py-2.5">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
+      <div className="volt-scroll min-h-0 flex-1 overflow-auto">
+        <table className="w-full border-collapse text-left text-[13px]">
+          <thead className="sticky top-0 z-10 bg-slate-100 shadow-[inset_0_-1px_0_0_#e2e8f0]">
+            <tr className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <th scope="col" aria-sort={getAriaSort('invoice_number')} className="px-4 py-3">
                 {renderSortButton('invoice_number', 'Invoice')}
               </th>
-              <th scope="col" aria-sort={getAriaSort('vendor')} className="px-4 py-2.5">
+              <th scope="col" aria-sort={getAriaSort('vendor')} className="px-4 py-3">
                 {renderSortButton('vendor', 'Vendor')}
               </th>
-              <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <th scope="col" className="px-4 py-3">
                 PO
               </th>
-              <th scope="col" aria-sort={getAriaSort('invoice_date')} className="px-4 py-2.5">
+              <th scope="col" aria-sort={getAriaSort('invoice_date')} className="px-4 py-3">
                 {renderSortButton('invoice_date', 'Invoice date')}
               </th>
-              <th scope="col" aria-sort={getAriaSort('invoice_total_cents')} className="px-4 py-2.5 text-right">
+              <th scope="col" aria-sort={getAriaSort('invoice_total_cents')} className="px-4 py-3 text-right">
                 {renderSortButton('invoice_total_cents', 'Amount', true)}
               </th>
-              <th scope="col" aria-sort={getAriaSort('risk_score')} className="px-4 py-2.5 text-right">
+              <th scope="col" aria-sort={getAriaSort('risk_score')} className="px-4 py-3 text-right">
                 {renderSortButton('risk_score', 'Risk', true)}
               </th>
-              <th scope="col" aria-sort={getAriaSort('decision')} className="px-4 py-2.5">
+              <th scope="col" aria-sort={getAriaSort('decision')} className="px-4 py-3">
                 {renderSortButton('decision', 'Outcome')}
               </th>
-              <th scope="col" aria-sort={getAriaSort('created_at')} className="px-4 py-2.5 text-right">
+              <th scope="col" aria-sort={getAriaSort('created_at')} className="px-4 py-3 text-right">
                 {renderSortButton('created_at', 'Submitted', true)}
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {sorted.map((run) => (
+            {items.map((run) => (
               <tr
                 key={run.id}
                 onClick={(e) => {
@@ -111,38 +105,40 @@ export function RunsTable({
                   if (window.getSelection()?.toString()) return;
                   void navigate(`/runs/${encodeURIComponent(run.id)}`);
                 }}
-                className="cursor-pointer hover:bg-slate-50/90"
+                className="cursor-pointer transition-colors hover:bg-slate-50"
               >
-                <td className="px-4 py-3">
+                <td className="px-4 py-3.5">
                   <Link
                     to={`/runs/${encodeURIComponent(run.id)}`}
-                    className="font-semibold text-slate-900 hover:text-indigo-700"
+                    className="font-semibold text-slate-900 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                   >
                     {run.invoice_number_norm ?? run.file_name}
                   </Link>
                   {run.invoice_number_norm ? (
-                    <div className="mt-0.5 max-w-[190px] truncate text-[11px] text-slate-400">
+                    <div className="mt-0.5 max-w-[200px] truncate text-xs text-slate-400">
                       {run.file_name}
                     </div>
                   ) : null}
                 </td>
-                <td className="px-4 py-3 text-slate-700">
+                <td className="px-4 py-3.5 text-slate-700">
                   {resolveRunVendorDisplay(run, vendorsById)}
                 </td>
-                <td className="px-4 py-3 font-mono text-slate-600">{run.po_id ?? '—'}</td>
-                <td className="px-4 py-3 font-mono text-slate-700">
+                <td className="px-4 py-3.5 font-mono tabular-nums text-slate-600">
+                  {run.po_id ?? '—'}
+                </td>
+                <td className="px-4 py-3.5 font-mono tabular-nums text-slate-700">
                   {formatDateShort(run.invoice_date)}
                 </td>
-                <td className="px-4 py-3 text-right font-medium text-slate-900">
+                <td className="px-4 py-3.5 text-right font-medium text-slate-900">
                   <MoneyText cents={run.invoice_total_cents} />
                 </td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700">
+                <td className="px-4 py-3.5 text-right font-mono tabular-nums text-slate-700">
                   {run.risk_score !== null ? String(run.risk_score) : '—'}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3.5">
                   <DecisionBadge decision={run.decision} status={run.status} />
                 </td>
-                <td className="px-4 py-3 text-right text-slate-500">
+                <td className="px-4 py-3.5 text-right font-mono tabular-nums text-slate-500">
                   {formatDateShort(run.created_at)}
                 </td>
               </tr>
@@ -151,31 +147,14 @@ export function RunsTable({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs">
-        <span className="text-slate-600">
-          Page <strong className="text-slate-900">{String(page)}</strong> of{' '}
-          <strong className="text-slate-900">{String(totalPages)}</strong>
-        </span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => onPageChange(page + 1)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-          >
-            Next
-          </button>
-        </div>
-      </div>
+      <TablePaginationFooter
+        page={page}
+        pageSize={pageSize}
+        totalItems={total}
+        itemLabel="runs"
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
     </section>
   );
 }

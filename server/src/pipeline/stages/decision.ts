@@ -4,7 +4,7 @@ import type {
   PoMatchResult,
   RuleResult,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from '../../db/connection.js';
 import { updateRun } from '../../db/runs.repo.js';
 import { decideOutcome, type DecisionOutcome } from '../../rules/decision.js';

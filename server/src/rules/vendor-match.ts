@@ -5,7 +5,7 @@ import {
   type Vendor,
   type VendorCandidateScore,
   type VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   normalizeVendorName,
   tokenAwareLevenshteinSimilarity,

@@ -3,7 +3,7 @@ import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ApiErrorSchema, AuthSessionResponseSchema } from '@paypilot/shared';
+import { ApiErrorSchema, AuthSessionResponseSchema } from '@volt/shared';
 import express from 'express';
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,7 +38,7 @@ async function startTestApp(
   envOverrides: NodeJS.ProcessEnv = {},
   appOptions: CreateAppOptions = {},
 ): Promise<RunningServer> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'paypilot-sec-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'volt-sec-'));
   tempDirs.push(dir);
   const dbPath = path.join(dir, 'test.db');
   const uploadDir = path.join(dir, 'uploads');
@@ -261,7 +261,7 @@ describe('Security hardening checks', () => {
     expect(okBody.csrf_token).not.toBe(initSession.csrf_token);
 
     const setCookiesHttps = okHttpsLogin.headers.getSetCookie();
-    const sessionSetCookie = setCookiesHttps.find((c) => c.startsWith('__Host-paypilot_session='));
+    const sessionSetCookie = setCookiesHttps.find((c) => c.startsWith('__Host-volt_session='));
     expect(sessionSetCookie).toBeDefined();
     expect(sessionSetCookie).toContain('HttpOnly');
     expect(sessionSetCookie).toContain('Secure');
@@ -754,7 +754,7 @@ describe('Security hardening checks', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Cookie: 'paypilot_csrf=testcsrf123',
+        Cookie: 'volt_csrf=testcsrf123',
         'X-CSRF-Token': 'testcsrf123',
       },
       body: JSON.stringify({ secret: siteSecret }),
@@ -859,7 +859,7 @@ describe('Security hardening checks', () => {
     expect(ApiErrorSchema.parse(await forbiddenResetRes.json()).error.code).toBe('RESET_FORBIDDEN');
 
     // 7. Server startup logs never emit secret values, and client/src never reads env/storage secrets
-    const bootDir = mkdtempSync(path.join(tmpdir(), 'paypilot-boot-'));
+    const bootDir = mkdtempSync(path.join(tmpdir(), 'volt-boot-'));
     tempDirs.push(bootDir);
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     let bootedDbClose: (() => void) | null = null;

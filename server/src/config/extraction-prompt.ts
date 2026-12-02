@@ -1,4 +1,4 @@
-import { ExtractedInvoiceSchema } from '@paypilot/shared';
+import { ExtractedInvoiceSchema } from '@volt/shared';
 import { z } from 'zod';
 
 export const EXTRACTION_VERSION = 'v1';

@@ -6,7 +6,7 @@ import {
   type SseRunEvent,
   type StageLogRecord,
   type StageName,
-} from '@paypilot/shared';
+} from '@volt/shared';
 
 export { PIPELINE_STAGES as STAGE_ORDER };
 

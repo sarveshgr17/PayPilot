@@ -1,4 +1,4 @@
-import { VendorSchema, type Vendor } from '@paypilot/shared';
+import { VendorSchema, type Vendor } from '@volt/shared';
 import type { SqliteDb } from './connection.js';
 
 export class VendorDuplicateIdError extends Error {
@@ -63,13 +63,14 @@ export function insertVendorIfAbsent(db: SqliteDb, vendor: Vendor): boolean {
 }
 
 /**
- * Compute the next sequential VND-### ID above the highest existing numeric suffix in vendors.
+ * Compute the next sequential VND### ID above the highest existing numeric suffix in vendors.
+ * Parses both current `VND###` and legacy `VND-###` IDs seamlessly.
  */
 export function computeNextVendorId(db: SqliteDb): string {
   const rows = db.prepare('SELECT id FROM vendors').all() as Array<{ id: string }>;
   let maxNumeric = 0;
   for (const row of rows) {
-    const match = /^VND-(\d+)$/i.exec(row.id.trim());
+    const match = /^VND-?(\d+)$/i.exec(row.id.trim());
     if (!match?.[1]) continue;
     const num = Number.parseInt(match[1], 10);
     if (Number.isFinite(num) && num > maxNumeric) {
@@ -77,7 +78,7 @@ export function computeNextVendorId(db: SqliteDb): string {
     }
   }
   const next = maxNumeric + 1;
-  return `VND-${String(next).padStart(3, '0')}`;
+  return `VND${String(next).padStart(3, '0')}`;
 }
 
 /**
@@ -112,6 +113,98 @@ export function createVendorTransactionally(
     );
 
     return vendor;
+  });
+
+  return tx.immediate();
+}
+
+/**
+ * Update an existing vendor inside an IMMEDIATE SQLite transaction.
+ * Returns null if no vendor with the given ID exists.
+ */
+export function updateVendorTransactionally(
+  db: SqliteDb,
+  vendorId: string,
+  prepareUpdate: (existing: Vendor, otherVendors: Vendor[]) => Vendor,
+): Vendor | null {
+  const tx = db.transaction((): Vendor | null => {
+    const existing = getVendorById(db, vendorId);
+    if (!existing) {
+      return null;
+    }
+
+    const otherVendors = listVendors(db).filter((vendor) => vendor.id !== vendorId);
+    const updated = VendorSchema.parse(prepareUpdate(existing, otherVendors));
+
+    db.prepare(
+      `UPDATE vendors
+       SET name = ?,
+           normalized_name = ?,
+           aliases = ?,
+           tax_id = ?,
+           status = ?
+       WHERE id = ?`,
+    ).run(
+      updated.name,
+      updated.normalized_name,
+      JSON.stringify(updated.aliases),
+      updated.tax_id,
+      updated.status,
+      vendorId,
+    );
+
+    return updated;
+  });
+
+  return tx.immediate();
+}
+
+export type DeleteVendorResult =
+  | { deleted: true; id: string; vendor: Vendor }
+  | { deleted: false; reason: 'not_found' }
+  | {
+      deleted: false;
+      reason: 'in_use';
+      vendor: Vendor;
+      purchaseOrderCount: number;
+      runCount: number;
+    };
+
+/**
+ * Delete a vendor inside an IMMEDIATE SQLite transaction only when no purchase orders or runs
+ * reference it, preserving historical foreign-key integrity.
+ */
+export function deleteVendorById(
+  db: SqliteDb,
+  vendorId: string,
+): DeleteVendorResult {
+  const tx = db.transaction((): DeleteVendorResult => {
+    const existing = getVendorById(db, vendorId);
+    if (!existing) {
+      return { deleted: false, reason: 'not_found' };
+    }
+
+    const poCountRow = db
+      .prepare('SELECT COUNT(*) AS count FROM purchase_orders WHERE vendor_id = ?')
+      .get(vendorId) as { count: number };
+    const runCountRow = db
+      .prepare('SELECT COUNT(*) AS count FROM runs WHERE vendor_id = ?')
+      .get(vendorId) as { count: number };
+
+    const purchaseOrderCount = Number(poCountRow.count ?? 0);
+    const runCount = Number(runCountRow.count ?? 0);
+    if (purchaseOrderCount > 0 || runCount > 0) {
+      return {
+        deleted: false,
+        reason: 'in_use',
+        vendor: existing,
+        purchaseOrderCount,
+        runCount,
+      };
+    }
+
+    db.prepare('DELETE FROM vendors WHERE id = ?').run(vendorId);
+    return { deleted: true, id: existing.id, vendor: existing };
   });
 
   return tx.immediate();

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PurchaseOrderWithBalance, Vendor } from '@paypilot/shared';
+import type { PurchaseOrderWithBalance, Vendor } from '@volt/shared';
 import { fetchPurchaseOrders, fetchVendors } from '../lib/api';
 import { formatCents } from '../lib/format';
 import { useAsyncResource } from '../lib/useAsyncResource';
@@ -27,6 +27,7 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
     loadReferenceData,
     'Could not load vendors and purchase orders',
     resetNonce,
+    { cacheKey: ['vendors', 'purchase-orders'] },
   );
   const [addVendorOpen, setAddVendorOpen] = useState(false);
   const [addPoOpen, setAddPoOpen] = useState(false);
@@ -80,11 +81,15 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
 
       <PurchaseOrdersTableCard
         pos={data.pos}
+        onUpdated={(po: PurchaseOrderWithBalance) => {
+          setBannerMsg(`Purchase order ${po.id} marked ${po.status}.`);
+          reload();
+        }}
         headerAction={
           <button
             type="button"
             onClick={() => setAddPoOpen(true)}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="rounded-md bg-blue-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             Add purchase order
           </button>
@@ -93,11 +98,23 @@ export function ReferenceDataPage({ resetNonce }: ReferenceDataPageProps) {
 
       <VendorsTableCard
         vendors={data.vendors}
+        onUpdated={(vendor: Vendor) => {
+          setBannerMsg(`Vendor ${vendor.name} (${vendor.id}) updated (${vendor.status}).`);
+          reload();
+        }}
+        onDeleted={(vendor: Vendor) => {
+          setBannerMsg(`Vendor ${vendor.name} (${vendor.id}) removed from directory.`);
+          reload();
+        }}
+        onBatchAction={(message: string) => {
+          setBannerMsg(message);
+          reload();
+        }}
         headerAction={
           <button
             type="button"
             onClick={() => setAddVendorOpen(true)}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="rounded-md bg-blue-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             Add vendor
           </button>

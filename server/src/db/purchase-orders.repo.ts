@@ -7,7 +7,7 @@ import {
   type PoLedgerEntry,
   type PurchaseOrder,
   type PurchaseOrderWithBalance,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from './connection.js';
 
 /**
@@ -271,6 +271,42 @@ export function createPurchaseOrderTransactionally(
     const enriched = getPurchaseOrderWithBalanceById(db, validated.id);
     if (!enriched) {
       throw new Error(`Inserted purchase order "${validated.id}" could not be reloaded`);
+    }
+    return enriched;
+  });
+
+  return tx.immediate();
+}
+
+/**
+ * Atomically update status and/or valid_until on an existing purchase order inside an IMMEDIATE transaction.
+ * Returns null if the purchase order ID does not exist.
+ */
+export function updatePurchaseOrderTransactionally(
+  db: SqliteDb,
+  poId: string,
+  prepareUpdate: (existing: PurchaseOrder) => {
+    status: PurchaseOrder['status'];
+    valid_until: string;
+  },
+): PurchaseOrderWithBalance | null {
+  const tx = db.transaction((): PurchaseOrderWithBalance | null => {
+    const existing = getPurchaseOrderById(db, poId);
+    if (!existing) {
+      return null;
+    }
+
+    const next = prepareUpdate(existing);
+    db.prepare(
+      `UPDATE purchase_orders
+       SET status = ?,
+           valid_until = ?
+       WHERE id = ?`,
+    ).run(next.status, next.valid_until, poId);
+
+    const enriched = getPurchaseOrderWithBalanceById(db, poId);
+    if (!enriched) {
+      throw new Error(`Updated purchase order "${poId}" could not be reloaded`);
     }
     return enriched;
   });

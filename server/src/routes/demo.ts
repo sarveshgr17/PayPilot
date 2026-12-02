@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { Router } from 'express';
-import { DemoResetResponseSchema } from '@paypilot/shared';
+import { DemoResetResponseSchema } from '@volt/shared';
 import { REPO_ROOT, type AppEnv } from '../config/env.js';
 import type { SqliteDb } from '../db/connection.js';
 import { resetDemoData } from '../db/seed.js';

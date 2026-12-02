@@ -2,20 +2,29 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   DecisionSchema,
+  RunSortFieldSchema,
   RunStatusSchema,
+  SortDirectionSchema,
   type ListRunsResponse,
+  type RunSortField,
+  type RunStats,
+  type SortDirection,
   type Vendor,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import {
   ApiClientError,
+  exportRunsCsv,
   fetchRunsList,
+  fetchStats,
   fetchVendors,
 } from '../lib/api';
 import { buildVendorLookup } from '../lib/format';
-import type { HistorySortField, SortDirection } from '../lib/history-sort';
+import { useResourceInvalidation } from '../lib/useAsyncResource';
 import {
   RunsFilterBar,
+  type HistoryDecisionFilter,
   type HistoryFiltersValue,
+  type HistoryQueueCounts,
 } from '../components/history/RunsFilterBar';
 import { RunsTable } from '../components/history/RunsTable';
 import { PageHeader } from '../components/common/PageHeader';
@@ -32,31 +41,46 @@ interface HistoryPageProps {
 function readFiltersFromParams(params: URLSearchParams): {
   filters: HistoryFiltersValue;
   page: number;
+  pageSize: number;
+  sortBy: RunSortField;
+  sortDir: SortDirection;
 } {
   const rawDecision = params.get('decision') ?? '';
-  const parsedDecision = DecisionSchema.safeParse(rawDecision);
+  let decision: HistoryDecisionFilter | '' = '';
+  if (rawDecision === 'needs_attention') {
+    decision = 'needs_attention';
+  } else {
+    const parsedDecision = DecisionSchema.safeParse(rawDecision);
+    if (parsedDecision.success) {
+      decision = parsedDecision.data;
+    }
+  }
   const rawStatus = params.get('status') ?? '';
   const parsedStatus = RunStatusSchema.safeParse(rawStatus);
+  const parsedSortBy = RunSortFieldSchema.safeParse(params.get('sortBy') ?? '');
+  const parsedSortDir = SortDirectionSchema.safeParse(params.get('sortDir') ?? '');
   const rawPage = Number.parseInt(params.get('page') ?? '1', 10);
-  const rawPageSize = Number.parseInt(params.get('pageSize') ?? '20', 10);
+  const rawPageSize = Number.parseInt(params.get('pageSize') ?? '10', 10);
 
   return {
     filters: {
       search: params.get('search') ?? '',
-      decision: parsedDecision.success ? parsedDecision.data : '',
+      decision,
       status: parsedStatus.success ? parsedStatus.data : '',
       vendor: params.get('vendor') ?? '',
       dateFrom: params.get('dateFrom') ?? '',
       dateTo: params.get('dateTo') ?? '',
-      pageSize: [20, 50, 100].includes(rawPageSize) ? rawPageSize : 20,
     },
     page: Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1,
+    pageSize: [10, 25, 50].includes(rawPageSize) ? rawPageSize : 10,
+    sortBy: parsedSortBy.success ? parsedSortBy.data : 'created_at',
+    sortDir: parsedSortDir.success ? parsedSortDir.data : 'desc',
   };
 }
 
 export function HistoryPage({ resetNonce }: HistoryPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { filters, page } = readFiltersFromParams(searchParams);
+  const { filters, page, pageSize, sortBy, sortDir } = readFiltersFromParams(searchParams);
 
   const [draftOverride, setDraftOverride] = useState<{
     baseSearch: string;
@@ -73,15 +97,23 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
       ? draftOverride.value
       : null;
   const [runsData, setRunsData] = useState<ListRunsResponse | null>(null);
+  const [stats, setStats] = useState<RunStats | null>(null);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
+  const [exportError, setExportError] = useState<{ code?: string; message: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [vendorReloadNonce, setVendorReloadNonce] = useState(0);
 
-  const [sortField, setSortField] = useState<HistorySortField>('created_at');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  useResourceInvalidation('runs', () => {
+    setReloadNonce((n) => n + 1);
+  });
+  useResourceInvalidation('vendors', () => {
+    setVendorReloadNonce((n) => n + 1);
+  });
 
-  // Load static vendor reference directory only on initial mount or demo reset.
+  // Load static vendor reference directory only on initial mount, demo reset, or vendor mutation.
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -99,7 +131,26 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
       active = false;
       controller.abort();
     };
-  }, [resetNonce]);
+  }, [resetNonce, vendorReloadNonce]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    fetchStats(controller.signal)
+      .then((nextStats) => {
+        if (!active) return;
+        setStats(nextStats);
+      })
+      .catch(() => {
+        // Primary connectivity errors are surfaced by fetchRunsList below.
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [resetNonce, reloadNonce]);
 
   // Debounce free-text search input before updating URL query params and fetching filtered runs.
   useEffect(() => {
@@ -137,8 +188,10 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
         dateFrom: filters.dateFrom || undefined,
         dateTo: filters.dateTo || undefined,
         search: filters.search.trim() || undefined,
+        sortBy,
+        sortDir,
         page,
-        pageSize: filters.pageSize,
+        pageSize,
       },
       controller.signal,
     )
@@ -171,13 +224,21 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
     filters.dateFrom,
     filters.dateTo,
     filters.search,
-    filters.pageSize,
+    pageSize,
+    sortBy,
+    sortDir,
     page,
     resetNonce,
     reloadNonce,
   ]);
 
-  const updateSearchParams = (nextFilters: HistoryFiltersValue, nextPage: number) => {
+  const updateSearchParams = (
+    nextFilters: HistoryFiltersValue,
+    nextPage: number,
+    nextSortBy: RunSortField = sortBy,
+    nextSortDir: SortDirection = sortDir,
+    nextPageSize: number = pageSize,
+  ) => {
     const next = new URLSearchParams();
     if (nextFilters.search) next.set('search', nextFilters.search);
     if (nextFilters.decision) next.set('decision', nextFilters.decision);
@@ -185,7 +246,9 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
     if (nextFilters.vendor) next.set('vendor', nextFilters.vendor);
     if (nextFilters.dateFrom) next.set('dateFrom', nextFilters.dateFrom);
     if (nextFilters.dateTo) next.set('dateTo', nextFilters.dateTo);
-    if (nextFilters.pageSize !== 20) next.set('pageSize', String(nextFilters.pageSize));
+    if (nextPageSize !== 10) next.set('pageSize', String(nextPageSize));
+    if (nextSortBy !== 'created_at') next.set('sortBy', nextSortBy);
+    if (nextSortDir !== 'desc') next.set('sortDir', nextSortDir);
     if (nextPage > 1) next.set('page', String(nextPage));
     setSearchParams(next);
   };
@@ -204,12 +267,42 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
     setSearchParams(new URLSearchParams());
   };
 
-  const handleSortChange = (field: HistorySortField) => {
-    if (sortField === field) {
-      setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDirection(field === 'created_at' || field === 'invoice_total_cents' ? 'desc' : 'asc');
+  const handleSortChange = (field: RunSortField) => {
+    const nextDir: SortDirection =
+      sortBy === field
+        ? sortDir === 'asc'
+          ? 'desc'
+          : 'asc'
+        : field === 'created_at' || field === 'invoice_total_cents'
+          ? 'desc'
+          : 'asc';
+    updateSearchParams(filters, 1, field, nextDir);
+  };
+
+  const handleExportCsv = async () => {
+    setExportError(null);
+    setExporting(true);
+    try {
+      await exportRunsCsv({
+        decision: filters.decision || 'all',
+        status: filters.status || 'all',
+        vendor: filters.vendor || undefined,
+        dateFrom: filters.dateFrom || undefined,
+        dateTo: filters.dateTo || undefined,
+        search: filters.search.trim() || undefined,
+        sortBy,
+        sortDir,
+      });
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setExportError({ code: err.code, message: err.message });
+      } else {
+        setExportError({
+          message: err instanceof Error ? err.message : 'Could not export invoice CSV',
+        });
+      }
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -221,27 +314,62 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
     Boolean(filters.dateFrom) ||
     Boolean(filters.dateTo);
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Invoice history"
-        description="Search and filter processed invoices"
-        actions={
-          <Link
-            to="/upload"
-            className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
-          >
-            Process invoice
-          </Link>
-        }
-      />
+  const queueCounts: HistoryQueueCounts | null = stats
+    ? {
+        all: stats.total_runs,
+        needsAttention: stats.by_decision['Flag for review'] + stats.by_decision['Request info'],
+        approved: stats.by_decision.Approve,
+        rejected: stats.by_decision.Reject,
+      }
+    : null;
 
-      <RunsFilterBar
-        value={{ ...filters, search: searchDraft }}
-        vendors={vendors}
-        onChange={handleFiltersChange}
-        onReset={handleResetFilters}
-      />
+  return (
+    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0">
+      <div className="relative z-20 shrink-0 space-y-4">
+        <PageHeader
+          title="Invoice history"
+          description="Search and filter processed invoices"
+          actions={
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  void handleExportCsv();
+                }}
+                disabled={exporting || loading || (runsData !== null && runsData.total === 0)}
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              >
+                {exporting ? 'Exporting…' : 'Export CSV'}
+              </button>
+              <Link
+                to="/upload"
+                className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              >
+                Process invoice
+              </Link>
+            </div>
+          }
+        />
+
+        <RunsFilterBar
+          value={{ ...filters, search: searchDraft }}
+          vendors={vendors}
+          counts={queueCounts}
+          onChange={handleFiltersChange}
+          onReset={handleResetFilters}
+        />
+
+        {exportError ? (
+          <ErrorBanner
+            title="Could not export CSV"
+            code={exportError.code}
+            message={exportError.message}
+            onRetry={() => {
+              void handleExportCsv();
+            }}
+          />
+        ) : null}
+      </div>
 
       {error ? (
         <ErrorBanner
@@ -268,14 +396,14 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 Clear filters
               </button>
             ) : (
               <Link
                 to="/upload"
-                className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 Process invoice
               </Link>
@@ -289,10 +417,13 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
           page={runsData.page}
           pageSize={runsData.pageSize}
           vendorsById={buildVendorLookup(vendors)}
-          sortField={sortField}
-          sortDirection={sortDirection}
+          sortField={sortBy}
+          sortDirection={sortDir}
           onSortChange={handleSortChange}
           onPageChange={(nextPage) => updateSearchParams(filters, nextPage)}
+          onPageSizeChange={(nextPageSize) =>
+            updateSearchParams(filters, 1, sortBy, sortDir, nextPageSize)
+          }
         />
       ) : null}
     </div>

@@ -4,7 +4,7 @@ import {
   type ConsistencyFinding,
   type ExtractedInvoice,
   type NormalisedInvoice,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import { normalizeVendorName } from '../services/vendor-similarity.js';
 
 const MONTH_MAP: Record<string, number> = {

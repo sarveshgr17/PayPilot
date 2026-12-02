@@ -1,4 +1,4 @@
-import type { BilledLine, RuleResult } from '@paypilot/shared';
+import type { BilledLine, RuleResult } from '@volt/shared';
 import { evalDuplicateDetection } from './duplicate-detection.js';
 import {
   evalInvoiceConsistency,

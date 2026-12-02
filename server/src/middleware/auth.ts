@@ -7,10 +7,10 @@ export const DEFAULT_SESSION_IDLE_TTL_MS = 2 * 60 * 60 * 1000;
 export const DEFAULT_SESSION_ABSOLUTE_TTL_MS = 12 * 60 * 60 * 1000;
 export const MAX_ACTIVE_ADMIN_SESSIONS = 512;
 
-export const HTTPS_SESSION_COOKIE_NAME = '__Host-paypilot_session';
-export const HTTP_SESSION_COOKIE_NAME = 'paypilot_session';
-export const HTTPS_CSRF_COOKIE_NAME = '__Host-paypilot_csrf';
-export const HTTP_CSRF_COOKIE_NAME = 'paypilot_csrf';
+export const HTTPS_SESSION_COOKIE_NAME = '__Host-volt_session';
+export const HTTP_SESSION_COOKIE_NAME = 'volt_session';
+export const HTTPS_CSRF_COOKIE_NAME = '__Host-volt_csrf';
+export const HTTP_CSRF_COOKIE_NAME = 'volt_csrf';
 export const CSRF_HEADER_NAME = 'x-csrf-token';
 
 export interface AdminSessionRecord {
@@ -416,7 +416,7 @@ export function createSiteAuthMiddleware(options: {
         'UNAUTHORIZED',
         getConfiguredAdminSecret(env).length === 0
           ? 'Site access secret is not configured on this server'
-          : 'Authentication is required to access PayPilot',
+          : 'Authentication is required to access VOLT',
       );
       return;
     }

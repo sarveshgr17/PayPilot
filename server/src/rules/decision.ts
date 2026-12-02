@@ -10,7 +10,7 @@ import {
   type RuleSeverity,
   type VendorMatchOutcome,
   type VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 
 export const SIGNAL_RISK_WEIGHTS: Readonly<Record<string, number>> = {
   vendor_blocked: 90,

@@ -2,7 +2,7 @@ import type {
   NormalisedInvoice,
   SettingsMap,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { SqliteDb } from '../../db/connection.js';
 import { listVendors } from '../../db/vendors.repo.js';
 import { matchVendor } from '../../rules/vendor-match.js';

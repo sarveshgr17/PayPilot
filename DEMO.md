@@ -1,6 +1,6 @@
-# PayPilot — ~5-Minute Technical Demo Walkthrough
+# VOLT — ~5-Minute Technical Demo Walkthrough
 
-This guide walks cleanly through PayPilot's core capabilities using the committed test-invoice suite in [server/test-invoices](./server/test-invoices).
+This guide walks cleanly through VOLT's (Vendor Operations and Ledger Tracker) core capabilities using the committed test-invoice suite in [server/test-invoices](./server/test-invoices).
 
 > **Target Timings Note:** All stage timings below are **targets (~5 minutes total)**. Actual Stage 2 (`extraction`) and Stage 8 (`explanation`) latency depends on live Gemini API response times for uncached PDFs.
 
@@ -11,7 +11,7 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
 1. Verify local configuration in `.env` (never committed):
    - Set a valid `GEMINI_API_KEY`.
    - Set `DEMO_MODE=true` so the sidebar **Reset demo data** button works cleanly without Bearer authentication during the presentation.
-2. Start PayPilot:
+2. Start VOLT:
    ```bash
    npm run dev
    ```
@@ -75,7 +75,7 @@ This guide walks cleanly through PayPilot's core capabilities using the committe
 - **What happens:**
   - `VND-001` / `PO-2026-1001` / `NS-2026-1001` / `$2,160.00` in a completely redesigned **`Two-column · Footer PO`** PDF layout (`modern_two_column_footer_po`, different file hash from Scenario `#1`).
   - Expected outcome: **`Reject`** (`Tier 1`) triggered by `duplicate_exact` (alongside `line_items_vs_po_failed` and `cumulative_billing_exceeded`; risk score `100`).
-- **Key talking point:** Hash-only dedup would miss this layout change; PayPilot matches normalized vendor ID + normalized invoice number (`NS20261001`) + exact integer cents (`216000`). Confirm `PO-2026-1001` stays unaffected (`$0.00` remaining, not double-billed).
+- **Key talking point:** Hash-only dedup would miss this layout change; VOLT matches normalized vendor ID + normalized invoice number (`NS20261001`) + exact integer cents (`216000`). Confirm `PO-2026-1001` stays unaffected (`$0.00` remaining, not double-billed).
 
 ### 3:55 – 4:35 | Step 6: Missing Info Holds (`#6 Scanned` & `#7 Missing PO`)
 - Run **`#6 Scanned, missing invoice number`** (`scenario-6.pdf`) and **`#7 Missing PO reference`** (`scenario-7.pdf`).

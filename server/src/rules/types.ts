@@ -6,7 +6,7 @@ import type {
   RunRecord,
   SettingsMap,
   VendorMatchResult,
-} from '@paypilot/shared';
+} from '@volt/shared';
 import type { PoBillingLedger } from '../db/purchase-orders.repo.js';
 
 export interface RuleEvaluationContext {

@@ -1,5 +1,6 @@
-import { useRef, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { ApiClientError, rerunInvoiceRun } from '../lib/api';
 import {
   formatAuditTrailSummary,
   formatChecksSummary,
@@ -34,10 +35,10 @@ interface AuditorDropdownProps {
 function AuditorDropdown({ id, title, summary, detailsRef, children }: AuditorDropdownProps) {
   return (
     <details id={id} ref={detailsRef} className="group">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-600 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
           <span className="text-sm font-semibold text-slate-900">{title}</span>
-          <span className="mt-0.5 block text-xs text-slate-500 sm:mt-0 sm:text-right">
+          <span className="mt-0.5 block text-[13px] text-slate-500 sm:mt-0 sm:text-right">
             {summary}
           </span>
         </div>
@@ -54,7 +55,7 @@ function AuditorDropdown({ id, title, summary, detailsRef, children }: AuditorDr
           />
         </svg>
       </summary>
-      <div className="border-t border-slate-200 bg-slate-50/50 p-4 sm:p-5">{children}</div>
+      <div className="border-t border-slate-200 bg-slate-100/75 p-4 sm:p-5">{children}</div>
     </details>
   );
 }
@@ -62,6 +63,8 @@ function AuditorDropdown({ id, title, summary, detailsRef, children }: AuditorDr
 export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
   const { id = '' } = useParams<{ id: string }>();
   const checksDetailsRef = useRef<HTMLDetailsElement | null>(null);
+  const [rerunning, setRerunning] = useState(false);
+  const [rerunError, setRerunError] = useState<{ code?: string; message: string } | null>(null);
 
   const {
     detail,
@@ -73,6 +76,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
     error,
     retryLoad,
     reconnectStream,
+    restartFromRerun,
   } = useRunStream(id, resetNonce);
 
   const handleOpenChecks = () => {
@@ -91,7 +95,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
           <Link
             to="/runs"
-            className="rounded text-xs font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             ← Back to history
           </Link>
@@ -108,7 +112,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
           <Link
             to="/runs"
-            className="rounded text-xs font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             ← Back to history
           </Link>
@@ -117,16 +121,16 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           title="Run cleared by demo reset"
           description="This invoice run was removed when the workspace was restored to seeded demo data."
           action={
-            <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 to="/runs"
-                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 Browse demo history
               </Link>
               <Link
                 to="/upload"
-                className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 Process invoice
               </Link>
@@ -144,7 +148,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
           <Link
             to="/runs"
-            className="rounded text-xs font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             ← Back to history
           </Link>
@@ -161,6 +165,26 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
 
   const { run, stage_logs: stageLogs, extracted, normalised, rules } = detail.raw;
   const isInProgress = run.status === 'queued' || run.status === 'running';
+  const canRerun = run.status === 'completed' || run.status === 'failed';
+
+  const handleRerun = async () => {
+    setRerunError(null);
+    setRerunning(true);
+    try {
+      const updatedRun = await rerunInvoiceRun(run.id);
+      restartFromRerun(updatedRun);
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setRerunError({ code: err.code, message: err.message });
+      } else {
+        setRerunError({
+          message: err instanceof Error ? err.message : 'Could not re-evaluate run',
+        });
+      }
+    } finally {
+      setRerunning(false);
+    }
+  };
 
   const vendorDisplay =
     detail.vendorMatch?.matched_vendor?.name ??
@@ -179,18 +203,21 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <header className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(17,24,39,0.04)] sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900 break-words">
+            <h1 className="break-words text-xl font-semibold tracking-tight text-slate-900">
               {vendorDisplay}
             </h1>
             <DecisionBadge decision={run.decision} status={run.status} />
           </div>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-600">
             <span>
-              Invoice <span className="font-mono font-semibold text-slate-900">{invoiceNumberDisplay}</span>
+              Invoice{' '}
+              <span className="font-mono font-semibold tabular-nums text-slate-900">
+                {invoiceNumberDisplay}
+              </span>
             </span>
             <span>
               Total{' '}
@@ -202,26 +229,49 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
             </span>
           </div>
 
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 font-mono text-xs tabular-nums text-slate-500">
             {run.file_name} · Submitted {formatTimestamp(run.created_at)}
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          {canRerun ? (
+            <button
+              type="button"
+              disabled={rerunning}
+              onClick={() => {
+                void handleRerun();
+              }}
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            >
+              {rerunning ? 'Re-evaluating…' : 'Re-evaluate Run'}
+            </button>
+          ) : null}
           <Link
             to="/runs"
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             History
           </Link>
           <Link
             to="/upload"
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="rounded-md bg-blue-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             Process another
           </Link>
         </div>
       </header>
+
+      {rerunError ? (
+        <ErrorBanner
+          title="Could not re-evaluate run"
+          code={rerunError.code}
+          message={rerunError.message}
+          onRetry={() => {
+            void handleRerun();
+          }}
+        />
+      ) : null}
 
       {/* Compact 8-Step Progress Stepper */}
       <ProgressStepper
@@ -251,7 +301,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
 
       {/* Auditor Detail Dropdowns (Collapsed by Default) */}
       <section
-        className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white"
+        className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)]"
         aria-label="Detailed checks and audit evidence"
       >
         <AuditorDropdown
