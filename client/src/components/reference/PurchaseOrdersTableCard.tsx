@@ -240,7 +240,7 @@ export function PurchaseOrdersTableCard({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-3 rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="mt-3 rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
                 Reset filters
               </button>
@@ -292,7 +292,7 @@ export function PurchaseOrdersTableCard({
                       className={`cursor-pointer transition-colors ${
                         op.isClosed
                           ? 'bg-slate-50/70 text-slate-500 hover:bg-slate-100/70'
-                          : 'hover:bg-blue-50/40'
+                          : 'hover:bg-sky-50/40'
                       }`}
                     >
                       <td className="px-4 py-3.5">
@@ -371,8 +371,8 @@ export function PurchaseOrdersTableCard({
                           }}
                           className={
                             needsClosureHighlight
-                              ? 'rounded-md border border-blue-600 bg-blue-600 px-2.5 py-1 text-xs font-medium text-white shadow-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600'
-                              : 'rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600'
+                              ? 'rounded-md border border-sky-600 bg-sky-600 px-2.5 py-1 text-xs font-medium text-white shadow-xs hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600'
+                              : 'rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600'
                           }
                         >
                           {isUpdating

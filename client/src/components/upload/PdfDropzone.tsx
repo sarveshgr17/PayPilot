@@ -144,7 +144,7 @@ export function PdfDropzone({ onUploadedRun, onUploadedBatch }: PdfDropzoneProps
         onDrop={handleDrop}
         className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
           dragActive
-            ? 'border-blue-600 bg-blue-50/75'
+            ? 'border-sky-600 bg-sky-50/75'
             : 'border-slate-300 bg-slate-100/75 hover:border-slate-400'
         }`}
       >
@@ -190,7 +190,7 @@ export function PdfDropzone({ onUploadedRun, onUploadedBatch }: PdfDropzoneProps
             type="button"
             disabled={uploading}
             onClick={() => inputRef.current?.click()}
-            className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:opacity-50"
+            className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 disabled:opacity-50"
           >
             {uploading ? 'Uploading…' : 'Choose PDF files'}
           </button>
@@ -199,7 +199,7 @@ export function PdfDropzone({ onUploadedRun, onUploadedBatch }: PdfDropzoneProps
             <button
               type="button"
               onClick={handleCancelUpload}
-              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
             >
               Cancel
             </button>
@@ -216,7 +216,7 @@ export function PdfDropzone({ onUploadedRun, onUploadedBatch }: PdfDropzoneProps
                 : `${String(selectedFiles.length)} PDF files`}{' '}
               ({formatBytes(totalBytes)})
             </span>
-            <span className="font-mono font-medium tabular-nums text-blue-700">
+            <span className="font-mono font-medium tabular-nums text-sky-700">
               {String(progressPct)}%
             </span>
           </div>
@@ -229,7 +229,7 @@ export function PdfDropzone({ onUploadedRun, onUploadedBatch }: PdfDropzoneProps
             className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
           >
             <div
-              className="h-full rounded-full bg-blue-600 transition-all duration-300 ease-out"
+              className="h-full rounded-full bg-sky-600 transition-all duration-300 ease-out"
               style={{ width: `${String(Math.max(0, Math.min(100, Math.round(progressPct))))}%` }}
             />
           </div>

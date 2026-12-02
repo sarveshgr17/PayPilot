@@ -103,7 +103,7 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
                     onClick={() =>
                       setExpandedRuleId((prev) => (prev === rule.id ? null : rule.id))
                     }
-                    className="shrink-0 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    className="shrink-0 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                   >
                     {expanded ? 'Hide details' : 'Details'}
                   </button>
@@ -129,7 +129,7 @@ export function RulesChecklistCard({ rules }: RulesChecklistCardProps) {
                       onClick={() =>
                         setRawJsonRuleId((prev) => (prev === rule.id ? null : rule.id))
                       }
-                      className="rounded text-xs font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      className="rounded text-xs font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                     >
                       {showRaw ? 'Hide technical payload' : 'View technical payload'}
                     </button>

@@ -337,13 +337,13 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
                   void handleExportCsv();
                 }}
                 disabled={exporting || loading || (runsData !== null && runsData.total === 0)}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 {exporting ? 'Exporting…' : 'Export CSV'}
               </button>
               <Link
                 to="/upload"
-                className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 Process invoice
               </Link>
@@ -396,14 +396,14 @@ export function HistoryPage({ resetNonce }: HistoryPageProps) {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 Clear filters
               </button>
             ) : (
               <Link
                 to="/upload"
-                className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 Process invoice
               </Link>

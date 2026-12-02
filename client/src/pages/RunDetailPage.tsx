@@ -35,7 +35,7 @@ interface AuditorDropdownProps {
 function AuditorDropdown({ id, title, summary, detailsRef, children }: AuditorDropdownProps) {
   return (
     <details id={id} ref={detailsRef} className="group">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-600 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
           <span className="text-sm font-semibold text-slate-900">{title}</span>
           <span className="mt-0.5 block text-[13px] text-slate-500 sm:mt-0 sm:text-right">
@@ -95,7 +95,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
           <Link
             to="/runs"
-            className="rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            className="rounded text-[13px] font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
           >
             ← Back to history
           </Link>
@@ -112,7 +112,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
           <Link
             to="/runs"
-            className="rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            className="rounded text-[13px] font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
           >
             ← Back to history
           </Link>
@@ -124,13 +124,13 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 to="/runs"
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 Browse demo history
               </Link>
               <Link
                 to="/upload"
-                className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 Process invoice
               </Link>
@@ -148,7 +148,7 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Invoice check</h1>
           <Link
             to="/runs"
-            className="rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            className="rounded text-[13px] font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
           >
             ← Back to history
           </Link>
@@ -242,20 +242,20 @@ export function RunDetailPage({ resetNonce }: RunDetailPageProps) {
               onClick={() => {
                 void handleRerun();
               }}
-              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
             >
               {rerunning ? 'Re-evaluating…' : 'Re-evaluate Run'}
             </button>
           ) : null}
           <Link
             to="/runs"
-            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
           >
             History
           </Link>
           <Link
             to="/upload"
-            className="rounded-md bg-blue-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            className="rounded-md bg-sky-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
           >
             Process another
           </Link>

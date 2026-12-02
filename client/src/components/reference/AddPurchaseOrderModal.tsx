@@ -257,7 +257,7 @@ function AddPurchaseOrderModalContent({
               onDrop={handleDrop}
               className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed px-5 py-8 text-center transition-colors ${
                 dragActive
-                  ? 'border-blue-600 bg-blue-50/75'
+                  ? 'border-sky-600 bg-sky-50/75'
                   : 'border-slate-300 bg-slate-50/70 hover:border-slate-400'
               }`}
             >
@@ -285,7 +285,7 @@ function AddPurchaseOrderModalContent({
                   type="button"
                   disabled={extracting}
                   onClick={() => inputRef.current?.click()}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:opacity-50"
+                  className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 disabled:opacity-50"
                 >
                   {extracting ? 'Reading the purchase order…' : 'Choose PDF file'}
                 </button>
@@ -294,7 +294,7 @@ function AddPurchaseOrderModalContent({
                   <button
                     type="button"
                     onClick={handleCancelExtraction}
-                    className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                   >
                     Cancel
                   </button>
@@ -312,7 +312,7 @@ function AddPurchaseOrderModalContent({
                   <span className="truncate font-medium text-slate-700">
                     {selectedFile.name} ({formatBytes(selectedFile.size)})
                   </span>
-                  <span className="font-mono tabular-nums text-blue-700">
+                  <span className="font-mono tabular-nums text-sky-700">
                     {uploadPct < 100 ? `${String(uploadPct)}%` : 'Extracting…'}
                   </span>
                 </div>
@@ -325,7 +325,7 @@ function AddPurchaseOrderModalContent({
                   className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
                 >
                   <div
-                    className="h-full rounded-full bg-blue-600 transition-all duration-300 ease-out"
+                    className="h-full rounded-full bg-sky-600 transition-all duration-300 ease-out"
                     style={{
                       width: `${String(Math.max(0, Math.min(100, Math.round(uploadPct))))}%`,
                     }}

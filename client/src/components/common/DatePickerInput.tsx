@@ -209,7 +209,7 @@ export function DatePickerInput({
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={handleToggleOpen}
-          className={`flex h-9 w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-[13px] transition-colors hover:border-slate-400 focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60 ${
+          className={`flex h-9 w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-[13px] transition-colors hover:border-slate-400 focus-visible:border-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60 ${
             value ? 'pr-8' : ''
           }`}
         >
@@ -243,7 +243,7 @@ export function DatePickerInput({
               onChange('');
               setOpen(false);
             }}
-            className="absolute right-2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="absolute right-2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
           >
             ×
           </button>
@@ -264,7 +264,7 @@ export function DatePickerInput({
               type="button"
               aria-label="Previous month"
               onClick={handlePrevMonth}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               ‹
             </button>
@@ -274,7 +274,7 @@ export function DatePickerInput({
                 aria-label="Month"
                 value={String(viewMonth)}
                 onChange={(e) => setViewMonth(Number(e.target.value))}
-                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
               >
                 {MONTH_SHORT_NAMES.map((name, idx) => (
                   <option key={name} value={String(idx)}>
@@ -287,7 +287,7 @@ export function DatePickerInput({
                 aria-label="Year"
                 value={String(viewYear)}
                 onChange={(e) => setViewYear(Number(e.target.value))}
-                className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium tabular-nums text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium tabular-nums text-slate-800 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
               >
                 {yearOptions.map((year) => (
                   <option key={year} value={String(year)}>
@@ -301,7 +301,7 @@ export function DatePickerInput({
               type="button"
               aria-label="Next month"
               onClick={handleNextMonth}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               ›
             </button>
@@ -326,10 +326,10 @@ export function DatePickerInput({
               const isToday = todayIso === cell.iso;
               let toneClass: string;
               if (isSelected) {
-                toneClass = 'bg-blue-600 font-semibold text-white hover:bg-blue-700';
+                toneClass = 'bg-sky-600 font-semibold text-white hover:bg-sky-700';
               } else if (isToday) {
                 toneClass =
-                  'border border-blue-300 bg-blue-50/70 font-semibold text-blue-700 hover:bg-blue-100';
+                  'border border-sky-300 bg-sky-50/70 font-semibold text-sky-700 hover:bg-sky-100';
               } else if (cell.inCurrentMonth) {
                 toneClass = 'text-slate-800 hover:bg-slate-100';
               } else {
@@ -346,7 +346,7 @@ export function DatePickerInput({
                     onChange(cell.iso);
                     setOpen(false);
                   }}
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${toneClass}`}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${toneClass}`}
                 >
                   {String(cell.day)}
                 </button>
@@ -362,7 +362,7 @@ export function DatePickerInput({
                 onChange(todayIso);
                 setOpen(false);
               }}
-              className="rounded px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="rounded px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               Today
             </button>
@@ -372,7 +372,7 @@ export function DatePickerInput({
                 onChange('');
                 setOpen(false);
               }}
-              className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               Clear
             </button>

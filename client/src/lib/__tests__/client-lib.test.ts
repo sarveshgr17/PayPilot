@@ -579,7 +579,7 @@ describe('Client lib utilities', () => {
     expect(closedPastExpiry.isSettledOpen).toBe(false);
     expect(closedPastExpiry.needsAction).toBe(false);
     expect(closedPastExpiry.billingBucket).toBe('settled');
-    expect(closedPastExpiry.barClassName).toBe('bg-blue-600');
+    expect(closedPastExpiry.barClassName).toBe('bg-sky-600');
 
     const closedUnbilled = getPoOperationalStatus(
       basePo({
@@ -666,7 +666,7 @@ describe('Client lib utilities', () => {
     expect(openExpiredWithRemaining.needsAction).toBe(true);
     expect(openExpiredWithRemaining.billingBucket).toBe('partial');
     expect(openExpiredWithRemaining.percentBilled).toBe(40);
-    expect(openExpiredWithRemaining.barClassName).toBe('bg-blue-600');
+    expect(openExpiredWithRemaining.barClassName).toBe('bg-sky-600');
 
     const openPartiallyBilled = getPoOperationalStatus(
       basePo({
@@ -685,7 +685,7 @@ describe('Client lib utilities', () => {
     expect(openPartiallyBilled.needsAction).toBe(false);
     expect(openPartiallyBilled.billingBucket).toBe('partial');
     expect(openPartiallyBilled.percentBilled).toBe(40);
-    expect(openPartiallyBilled.barClassName).toBe('bg-blue-600');
+    expect(openPartiallyBilled.barClassName).toBe('bg-sky-600');
 
     const openUnbilled = getPoOperationalStatus(
       basePo({
@@ -704,7 +704,7 @@ describe('Client lib utilities', () => {
     expect(openUnbilled.needsAction).toBe(false);
     expect(openUnbilled.billingBucket).toBe('unbilled');
     expect(openUnbilled.percentBilled).toBe(0);
-    expect(openUnbilled.barClassName).toBe('bg-blue-600');
+    expect(openUnbilled.barClassName).toBe('bg-sky-600');
     expect(summary.expiredOpenCount).toBe(1);
     expect(summary.closedCount).toBe(1);
     expect(summary.byCurrency).toEqual([

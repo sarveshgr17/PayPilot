@@ -135,9 +135,9 @@ export function DecisionSummaryCard({
 
       {/* Recommended Next Step + Summary */}
       <div className="space-y-3.5 p-5">
-        <div className="rounded-r-md border-l-2 border-blue-600 bg-blue-50/75 px-3.5 py-2.5">
-          <p className="text-xs font-semibold text-blue-950">Next step</p>
-          <p className="mt-0.5 text-[13px] leading-relaxed text-blue-950">{nextStep}</p>
+        <div className="rounded-r-md border-l-2 border-sky-600 bg-sky-50/75 px-3.5 py-2.5">
+          <p className="text-xs font-semibold text-sky-950">Next step</p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-sky-950">{nextStep}</p>
         </div>
 
         <div>
@@ -199,7 +199,7 @@ export function DecisionSummaryCard({
               <button
                 type="button"
                 onClick={onOpenChecks}
-                className="inline-flex items-center rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="inline-flex items-center rounded text-[13px] font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 View {String(remainingReasonCount)} more{' '}
                 {remainingReasonCount === 1 ? 'issue' : 'issues'} in Checks performed →

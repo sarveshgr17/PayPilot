@@ -62,7 +62,7 @@ export function PoReviewFormPane({
           type="button"
           disabled={saving}
           onClick={onResetToUpload}
-          className="font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+          className="font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
         >
           Upload another PDF
         </button>
@@ -102,7 +102,7 @@ export function PoReviewFormPane({
               setForm((prev) => (prev ? { ...prev, poReference: e.target.value } : prev))
             }
             placeholder="e.g. PO-2026-3501"
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
           />
           <p className="mt-1 text-xs text-slate-500">
             Printed: {draft.extracted.po_reference.value ?? 'Not printed'}
@@ -123,7 +123,7 @@ export function PoReviewFormPane({
             onChange={(e) =>
               setForm((prev) => (prev ? { ...prev, vendorId: e.target.value } : prev))
             }
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
           >
             <option value="">Select a registered vendor…</option>
             {vendors.map((v) => (
@@ -143,7 +143,7 @@ export function PoReviewFormPane({
               type="button"
               disabled={saving}
               onClick={onOpenAddVendor}
-              className="font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+              className="font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
             >
               Supplier missing? Add vendor →
             </button>
@@ -164,7 +164,7 @@ export function PoReviewFormPane({
             onChange={(e) =>
               setForm((prev) => (prev ? { ...prev, currency: e.target.value } : prev))
             }
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
           >
             <option value="">Confirm currency…</option>
             <option value="USD">USD ($)</option>
@@ -263,7 +263,7 @@ export function PoReviewFormPane({
                   : prev,
               )
             }
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
           >
             <option value="open">Open</option>
             <option value="closed">Closed</option>
@@ -299,7 +299,7 @@ export function PoReviewFormPane({
                   : prev,
               )
             }
-            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-40"
+            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-40"
           >
             + Add line
           </button>
@@ -341,7 +341,7 @@ export function PoReviewFormPane({
                           })
                         }
                         maxLength={500}
-                        className="w-full rounded border border-slate-300 px-2 py-1 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                        className="w-full rounded border border-slate-300 px-2 py-1 text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-1 focus:ring-sky-600"
                       />
                     </td>
                     <td className="px-2.5 py-2">
@@ -360,7 +360,7 @@ export function PoReviewFormPane({
                           })
                         }
                         placeholder="e.g. 10"
-                        className="w-full rounded border border-slate-300 px-2 py-1 font-mono tabular-nums text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                        className="w-full rounded border border-slate-300 px-2 py-1 font-mono tabular-nums text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-1 focus:ring-sky-600"
                       />
                       {rawPrinted?.quantity ? (
                         <p className="mt-0.5 text-xs text-slate-400">
@@ -384,7 +384,7 @@ export function PoReviewFormPane({
                           })
                         }
                         placeholder="e.g. 120.00"
-                        className="w-full rounded border border-slate-300 px-2 py-1 font-mono tabular-nums text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                        className="w-full rounded border border-slate-300 px-2 py-1 font-mono tabular-nums text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-1 focus:ring-sky-600"
                       />
                       {rawPrinted?.unitPrice ? (
                         <p className="mt-0.5 text-xs text-slate-400">
@@ -411,7 +411,7 @@ export function PoReviewFormPane({
                             })
                           }
                           placeholder="Optional"
-                          className="w-full rounded border border-slate-300 px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                          className="w-full rounded border border-slate-300 px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-1 focus:ring-sky-600"
                         />
                       ) : (
                         rawPrinted?.amount ?? line.printedAmount ?? '—'
@@ -459,7 +459,7 @@ export function PoReviewFormPane({
               setForm((prev) => (prev ? { ...prev, taxAmount: e.target.value } : prev))
             }
             placeholder="Enter tax (e.g. 0.00)"
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono tabular-nums text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono tabular-nums text-xs text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
           />
           <p className="mt-1 text-xs text-slate-500">
             Printed: {draft.extracted.tax_amount.value ?? 'Not printed'}
@@ -475,7 +475,7 @@ export function PoReviewFormPane({
                   prev ? { ...prev, confirmTax: e.target.checked } : prev,
                 )
               }
-              className="mt-0.5 rounded border-slate-300 accent-blue-600 text-blue-600 focus:ring-blue-600"
+              className="mt-0.5 rounded border-slate-300 accent-sky-600 text-sky-600 focus:ring-sky-600"
             />
             <span>
               I confirm this tax amount (required, including $0.00 when no tax applies).
@@ -490,7 +490,7 @@ export function PoReviewFormPane({
               type="button"
               disabled={saving}
               onClick={() => setEditingPrinted((prev) => !prev)}
-              className="text-xs font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+              className="text-xs font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
             >
               {editingPrinted ? 'Done verifying printed' : 'Correct AI-read totals'}
             </button>
@@ -515,7 +515,7 @@ export function PoReviewFormPane({
                     )
                   }
                   placeholder="Optional"
-                  className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -533,7 +533,7 @@ export function PoReviewFormPane({
                     )
                   }
                   placeholder="Optional"
-                  className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -551,7 +551,7 @@ export function PoReviewFormPane({
                     )
                   }
                   placeholder="Optional"
-                  className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
                 />
               </div>
             </div>
@@ -628,14 +628,14 @@ export function PoReviewFormPane({
           type="button"
           disabled={saving}
           onClick={onCancel}
-          className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+          className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={saving}
-          className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+          className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Confirm & save PO'}
         </button>

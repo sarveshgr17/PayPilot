@@ -8,10 +8,10 @@
   --color-surface: #FFFFFF;
   --color-surface-subtle: #F1F5F9;
   --color-ink: #0F172A;
-  --color-primary: #2563EB;
-  --color-primary-hover: #1D4ED8;
-  --color-accent: #2563EB;
-  --color-accent-hover: #1D4ED8;
+  --color-primary: #0284C7;
+  --color-primary-hover: #0369A1;
+  --color-accent: #0284C7;
+  --color-accent-hover: #0369A1;
 }
 
 @layer base {

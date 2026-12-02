@@ -303,7 +303,7 @@ function SettingsModalContent({
                   >
                     PO Amount &amp; Price Tolerance (bps)
                   </label>
-                  <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-blue-800">
+                  <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-sky-800">
                     = {tolerancePercentDisplay}%
                   </span>
                 </div>
@@ -316,7 +316,7 @@ function SettingsModalContent({
                   value={draft.tolerance_bps}
                   disabled={saving}
                   onChange={(e) => updateDraftField('tolerance_bps', e.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   Basis points (0–5000). Example: 200 bps allows up to 2.00% variance against PO caps.
@@ -341,7 +341,7 @@ function SettingsModalContent({
                   onChange={(e) =>
                     updateDraftField('vendor_match_probable_threshold', e.target.value)
                   }
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                 />
                 <p className="mt-1 text-xs text-slate-500">0.50 to 1.00 similarity score.</p>
               </div>
@@ -364,7 +364,7 @@ function SettingsModalContent({
                   onChange={(e) =>
                     updateDraftField('vendor_match_lookalike_threshold', e.target.value)
                   }
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   0.30 to 0.99 (must be below Probable Match).
@@ -389,7 +389,7 @@ function SettingsModalContent({
                   onChange={(e) =>
                     updateDraftField('vendor_match_ambiguity_margin', e.target.value)
                   }
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                 />
                 <p className="mt-1 text-xs text-slate-500">0.00 to 0.50 minimum lead between candidates.</p>
               </div>
@@ -410,7 +410,7 @@ function SettingsModalContent({
                   value={draft.tax_id_warn_distance}
                   disabled={saving}
                   onChange={(e) => updateDraftField('tax_id_warn_distance', e.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                 />
                 <p className="mt-1 text-xs text-slate-500">Whole integer 0 to 5 characters.</p>
               </div>
@@ -444,7 +444,7 @@ function SettingsModalContent({
                   value={draft.max_upload_size_mb}
                   disabled={saving}
                   onChange={(e) => updateDraftField('max_upload_size_mb', e.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                 />
                 <p className="mt-1 text-xs text-slate-500">Integer 1 to 100 MB.</p>
               </div>
@@ -465,7 +465,7 @@ function SettingsModalContent({
                   value={draft.max_pages}
                   disabled={saving}
                   onChange={(e) => updateDraftField('max_pages', e.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
                 />
                 <p className="mt-1 text-xs text-slate-500">Integer 1 to 200 pages.</p>
               </div>
@@ -477,14 +477,14 @@ function SettingsModalContent({
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
             >
               Close
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+              className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
             >
               {saving ? 'Saving…' : 'Save rules'}
             </button>

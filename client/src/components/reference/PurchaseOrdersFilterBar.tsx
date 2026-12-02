@@ -99,7 +99,7 @@ export function PurchaseOrdersFilterBar({
               : tab.urgentTone === 'amber'
                 ? 'bg-amber-100 text-amber-800'
                 : isActive
-                  ? 'bg-blue-50 text-blue-700'
+                  ? 'bg-sky-50 text-sky-700'
                   : 'bg-slate-200/70 text-slate-600';
 
           return (
@@ -109,9 +109,9 @@ export function PurchaseOrdersFilterBar({
               role="tab"
               aria-selected={isActive}
               onClick={() => onTabChange(tab.id)}
-              className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                 isActive
-                  ? 'border-blue-600 font-semibold text-blue-700'
+                  ? 'border-sky-600 font-semibold text-sky-700'
                   : 'border-transparent font-medium text-slate-600 hover:border-slate-300 hover:text-slate-900'
               }`}
             >
@@ -142,14 +142,14 @@ export function PurchaseOrdersFilterBar({
               value={value.search}
               onChange={(e) => onChange({ ...value, search: e.target.value })}
               placeholder="Search PO #, vendor, or line item…"
-              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pr-8 pl-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 [&::-webkit-search-cancel-button]:appearance-none"
+              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pr-8 pl-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20 [&::-webkit-search-cancel-button]:appearance-none"
             />
             {value.search ? (
               <button
                 type="button"
                 aria-label="Clear purchase order search"
                 onClick={() => onChange({ ...value, search: '' })}
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
                 ×
               </button>
@@ -171,7 +171,7 @@ export function PurchaseOrdersFilterBar({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onChange({ ...value, billing: segment.value })}
-                    className={`rounded-md px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    className={`rounded-md px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                       isSelected
                         ? 'bg-white font-medium text-slate-900 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -194,15 +194,15 @@ export function PurchaseOrdersFilterBar({
                   open: !showMore,
                 })
               }
-              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                 secondaryCount > 0
-                  ? 'border-blue-300 bg-blue-50/70 text-blue-700 hover:bg-blue-50'
+                  ? 'border-sky-300 bg-sky-50/70 text-sky-700 hover:bg-sky-50'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               <span>{showMore ? 'Less filters' : 'More filters'}</span>
               {secondaryCount > 0 ? (
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
                   {String(secondaryCount)}
                 </span>
               ) : null}
@@ -212,7 +212,7 @@ export function PurchaseOrdersFilterBar({
               <button
                 type="button"
                 onClick={onReset}
-                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
                 Reset
               </button>

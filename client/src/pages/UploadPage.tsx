@@ -163,7 +163,7 @@ export function UploadPage() {
             <button
               type="button"
               onClick={() => setBatchRuns([])}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               Clear queue
             </button>
@@ -191,7 +191,7 @@ export function UploadPage() {
                   ) : null}
                   <Link
                     to={`/runs/${encodeURIComponent(run.id)}`}
-                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-blue-700 hover:bg-slate-50 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[13px] font-medium text-sky-700 hover:bg-slate-50 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                   >
                     Inspect →
                   </Link>

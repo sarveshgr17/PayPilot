@@ -115,7 +115,7 @@ export function RunsFilterBar({
           const badgeClass = tab.isUrgent
             ? 'bg-amber-100 text-amber-800'
             : isActive
-              ? 'bg-blue-50 text-blue-700'
+              ? 'bg-sky-50 text-sky-700'
               : 'bg-slate-200/70 text-slate-600';
 
           return (
@@ -125,9 +125,9 @@ export function RunsFilterBar({
               role="tab"
               aria-selected={isActive}
               onClick={() => onChange({ ...value, decision: tab.decision })}
-              className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                 isActive
-                  ? 'border-blue-600 font-semibold text-blue-700'
+                  ? 'border-sky-600 font-semibold text-sky-700'
                   : 'border-transparent font-medium text-slate-600 hover:border-slate-300 hover:text-slate-900'
               }`}
             >
@@ -164,14 +164,14 @@ export function RunsFilterBar({
                 value={value.search}
                 onChange={(e) => onChange({ ...value, search: e.target.value })}
                 placeholder="Invoice #, PO #, vendor, or file…"
-                className="w-full rounded-md border border-slate-300 bg-white py-2 pr-8 pl-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 [&::-webkit-search-cancel-button]:appearance-none"
+                className="w-full rounded-md border border-slate-300 bg-white py-2 pr-8 pl-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20 [&::-webkit-search-cancel-button]:appearance-none"
               />
               {value.search ? (
                 <button
                   type="button"
                   aria-label="Clear invoice search"
                   onClick={() => onChange({ ...value, search: '' })}
-                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                 >
                   ×
                 </button>
@@ -190,7 +190,7 @@ export function RunsFilterBar({
               id="history-vendor"
               value={value.vendor}
               onChange={(e) => onChange({ ...value, vendor: e.target.value })}
-              className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
             >
               <option value="">All vendors</option>
               {vendors.map((v) => (
@@ -211,15 +211,15 @@ export function RunsFilterBar({
                   open: !showMore,
                 })
               }
-              className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                 secondaryCount > 0
-                  ? 'border-blue-300 bg-blue-50/70 text-blue-700 hover:bg-blue-50'
+                  ? 'border-sky-300 bg-sky-50/70 text-sky-700 hover:bg-sky-50'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               <span>{showMore ? 'Less filters' : 'More filters'}</span>
               {secondaryCount > 0 ? (
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
                   {String(secondaryCount)}
                 </span>
               ) : null}
@@ -229,7 +229,7 @@ export function RunsFilterBar({
               <button
                 type="button"
                 onClick={onReset}
-                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
                 Reset
               </button>
@@ -252,7 +252,7 @@ export function RunsFilterBar({
                 onChange={(e) =>
                   onChange({ ...value, status: e.target.value as RunStatus | '' })
                 }
-                className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
               >
                 <option value="">All statuses</option>
                 {RunStatusSchema.options.map((st) => (

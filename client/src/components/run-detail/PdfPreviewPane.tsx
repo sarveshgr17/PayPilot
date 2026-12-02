@@ -30,7 +30,7 @@ export function PdfPreviewPane({ run, stageLogs = [] }: PdfPreviewPaneProps) {
             href={pdfUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-3 shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            className="ml-3 shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
           >
             Open PDF
           </a>

@@ -631,7 +631,7 @@ export function getPoOperationalStatus(
     ? 'bg-rose-600'
     : isSettledOpen
       ? 'bg-amber-500'
-      : 'bg-blue-600';
+      : 'bg-sky-600';
 
   const base = {
     isClosed,
@@ -685,8 +685,8 @@ export function getPoOperationalStatus(
       ...base,
       kind: 'partially_billed',
       label: 'Partially billed',
-      badgeClassName: 'border-blue-200 bg-blue-50 text-blue-700',
-      dotClassName: 'bg-blue-500',
+      badgeClassName: 'border-sky-200 bg-sky-50 text-sky-700',
+      dotClassName: 'bg-sky-500',
     };
   }
   return {

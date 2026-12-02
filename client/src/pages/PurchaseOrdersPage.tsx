@@ -52,7 +52,7 @@ export function PurchaseOrdersPage({ resetNonce }: PurchaseOrdersPageProps) {
     <button
       type="button"
       onClick={() => setAddOpen(true)}
-      className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+      className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
     >
       Add purchase order
     </button>

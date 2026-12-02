@@ -266,7 +266,7 @@ export function PurchaseOrderDetailModal({
             type="button"
             disabled={updating}
             onClick={onClose}
-            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
           >
             Close
           </button>
@@ -278,8 +278,8 @@ export function PurchaseOrderDetailModal({
             }}
             className={
               needsClosureHighlight
-                ? 'rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50'
-                : 'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50'
+                ? 'rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50'
+                : 'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50'
             }
           >
             {updating ? 'Updating…' : po.status === 'open' ? 'Close PO' : 'Reopen PO'}

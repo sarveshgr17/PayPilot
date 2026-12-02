@@ -487,7 +487,7 @@ export function VendorsTableCard({
                   type="button"
                   aria-pressed={statusFilter === tab.value}
                   onClick={() => handleStatusFilterChange(tab.value)}
-                  className={`rounded-md px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  className={`rounded-md px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                     statusFilter === tab.value
                       ? 'bg-white font-medium text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -505,14 +505,14 @@ export function VendorsTableCard({
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search by ID, name, alias, tax ID, or status…"
-                className="w-full rounded-md border border-slate-300 bg-white py-1.5 pr-8 pl-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 [&::-webkit-search-cancel-button]:appearance-none"
+                className="w-full rounded-md border border-slate-300 bg-white py-1.5 pr-8 pl-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20 [&::-webkit-search-cancel-button]:appearance-none"
               />
               {searchQuery ? (
                 <button
                   type="button"
                   aria-label="Clear vendor search"
                   onClick={() => handleSearchChange('')}
-                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded px-1 text-sm font-medium text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                 >
                   ×
                 </button>
@@ -527,10 +527,10 @@ export function VendorsTableCard({
             role="region"
             aria-label="Selected vendor actions"
             data-vendor-selection-keep="true"
-            className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/80 px-5 py-2.5 text-[13px] text-slate-900"
+            className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-50/80 px-5 py-2.5 text-[13px] text-slate-900"
           >
             <div className="flex items-center gap-3">
-              <span className="font-mono font-semibold tabular-nums text-blue-900">
+              <span className="font-mono font-semibold tabular-nums text-sky-900">
                 {String(selectedVendors.length)}{' '}
                 {selectedVendors.length === 1 ? 'vendor selected' : 'vendors selected'}
               </span>
@@ -538,7 +538,7 @@ export function VendorsTableCard({
                 type="button"
                 disabled={actionBusy}
                 onClick={() => setRawSelectedIds(new Set())}
-                className="text-xs font-medium text-blue-700 underline hover:text-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+                className="text-xs font-medium text-sky-700 underline hover:text-sky-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
               >
                 Clear
               </button>
@@ -553,7 +553,7 @@ export function VendorsTableCard({
                     setActionError(null);
                     setEditingTarget({ vendor: singleSelected });
                   }}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
                 >
                   Edit
                 </button>
@@ -566,7 +566,7 @@ export function VendorsTableCard({
                   onClick={() => {
                     void handleStatusAction();
                   }}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
                 >
                   {actionBusy
                     ? 'Updating…'
@@ -581,7 +581,7 @@ export function VendorsTableCard({
                   onClick={() => {
                     void handleStatusAction();
                   }}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
                 >
                   {actionBusy ? 'Updating…' : hasBlockedSelected ? 'Approve all' : 'Block all'}
                 </button>
@@ -626,7 +626,7 @@ export function VendorsTableCard({
             <button
               type="button"
               onClick={handleResetFilters}
-              className="mt-3 rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="mt-3 rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               Reset filters
             </button>
@@ -647,7 +647,7 @@ export function VendorsTableCard({
                       aria-label="Select all visible vendors on this page"
                       checked={allVisibleSelected}
                       onChange={toggleAllVisible}
-                      className="h-4 w-4 rounded border-slate-300 accent-blue-600 text-blue-600 focus:ring-blue-600"
+                      className="h-4 w-4 rounded border-slate-300 accent-sky-600 text-sky-600 focus:ring-sky-600"
                     />
                   </th>
                   <th scope="col" className="px-4 py-3">Vendor ID</th>
@@ -672,7 +672,7 @@ export function VendorsTableCard({
                         toggleOne(vendor.id);
                       }}
                       className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-blue-50/75 hover:bg-blue-50' : 'hover:bg-slate-50'
+                        isSelected ? 'bg-sky-50/75 hover:bg-sky-50' : 'hover:bg-slate-50'
                       }`}
                     >
                       <td className="w-10 px-4 py-3.5">
@@ -681,7 +681,7 @@ export function VendorsTableCard({
                           aria-label={`Select ${vendor.name}`}
                           checked={isSelected}
                           onChange={() => toggleOne(vendor.id)}
-                          className="h-4 w-4 rounded border-slate-300 accent-blue-600 text-blue-600 focus:ring-blue-600"
+                          className="h-4 w-4 rounded border-slate-300 accent-sky-600 text-sky-600 focus:ring-sky-600"
                         />
                       </td>
                       <td className={`px-4 py-3.5 font-mono font-semibold tabular-nums ${rowTextClass}`}>
@@ -781,7 +781,7 @@ export function VendorsTableCard({
                 type="button"
                 disabled={actionBusy}
                 onClick={handleCloseRemoveDialog}
-                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -795,7 +795,7 @@ export function VendorsTableCard({
                   onClick={() => {
                     void handleBlockFromRemoveDialog();
                   }}
-                  className="rounded-md bg-blue-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50"
+                  className="rounded-md bg-sky-600 px-3.5 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
                 >
                   {actionBusy ? 'Updating…' : 'Block vendor instead'}
                 </button>

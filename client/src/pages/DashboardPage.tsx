@@ -214,13 +214,13 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
             <>
               <Link
                 to="/runs"
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 View history
               </Link>
               <Link
                 to="/upload"
-                className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 Process invoice
               </Link>
@@ -255,7 +255,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
               <Link
                 key={card.label}
                 to={card.to}
-                className="group block rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.04)] transition-all hover:border-blue-300 hover:shadow-[0_2px_8px_rgba(37,99,235,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="group block rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.04)] transition-all hover:border-sky-300 hover:shadow-[0_2px_8px_rgba(2,132,199,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -263,7 +263,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
                   </p>
                   <span
                     aria-hidden="true"
-                    className="text-xs text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600"
+                    className="text-xs text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-600"
                   >
                     →
                   </span>
@@ -291,7 +291,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
                     action={
                       <Link
                         to="/upload"
-                        className="rounded-md bg-blue-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                        className="rounded-md bg-sky-600 px-4 py-2 text-[13px] font-medium text-white shadow-xs hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
                       >
                         Process your first invoice
                       </Link>
@@ -325,7 +325,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
                           <td className="px-4 py-3.5">
                             <Link
                               to={`/runs/${encodeURIComponent(run.id)}`}
-                              className="font-semibold text-slate-900 hover:text-blue-700"
+                              className="font-semibold text-slate-900 hover:text-sky-700"
                             >
                               {run.invoice_number_norm ?? run.file_name}
                             </Link>
@@ -371,7 +371,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
                 </span>
                 <Link
                   to="/runs"
-                  className="font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  className="font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                 >
                   See all invoices →
                 </Link>
@@ -446,7 +446,7 @@ export function DashboardPage({ resetNonce }: DashboardPageProps) {
                 </span>
                 <Link
                   to="/purchase-orders?view=open"
-                  className="font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  className="font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                 >
                   See all open POs →
                 </Link>

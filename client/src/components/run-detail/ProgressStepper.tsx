@@ -40,11 +40,11 @@ const STEP_STYLE: Readonly<
     title: 'text-slate-600',
   },
   running: {
-    container: 'border-blue-600 bg-blue-50/80 ring-1 ring-blue-600 text-blue-950',
-    badge: 'border-blue-600 bg-blue-600 text-white animate-pulse',
+    container: 'border-sky-600 bg-sky-50/80 ring-1 ring-sky-600 text-sky-950',
+    badge: 'border-sky-600 bg-sky-600 text-white animate-pulse',
     statusText: 'Running',
-    label: 'text-blue-700 font-semibold',
-    title: 'text-blue-950',
+    label: 'text-sky-700 font-semibold',
+    title: 'text-sky-950',
   },
   success: {
     container: 'border-emerald-200 bg-emerald-50/40 text-slate-900',
@@ -132,7 +132,7 @@ export function ProgressStepper({
               <button
                 type="button"
                 onClick={onReconnect}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
               >
                 Reconnect
               </button>
@@ -156,7 +156,7 @@ export function ProgressStepper({
             type="button"
             aria-expanded={showCompletedSteps}
             onClick={() => setShowCompletedSteps((prev) => !prev)}
-            className="rounded text-[13px] font-medium text-slate-500 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="rounded text-[13px] font-medium text-slate-500 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
           >
             {showCompletedSteps ? 'Hide steps' : 'Show steps'}
           </button>

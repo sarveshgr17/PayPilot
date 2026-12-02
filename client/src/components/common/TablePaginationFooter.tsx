@@ -74,7 +74,7 @@ export function TablePaginationFooter({
                   : (pageSizeOptions[0] ?? 10),
               );
             }}
-            className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs tabular-nums text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 disabled:cursor-not-allowed disabled:opacity-45"
+            className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs tabular-nums text-slate-800 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {pageSizeOptions.map((option) => (
               <option key={option} value={String(option)}>
@@ -94,7 +94,7 @@ export function TablePaginationFooter({
             type="button"
             disabled={disabled || safePage <= 1}
             onClick={() => onPageChange(safePage - 1)}
-            className="h-8 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-45"
+            className="h-8 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-45"
           >
             Previous
           </button>
@@ -102,7 +102,7 @@ export function TablePaginationFooter({
             type="button"
             disabled={disabled || safePage >= totalPages}
             onClick={() => onPageChange(safePage + 1)}
-            className="h-8 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-45"
+            className="h-8 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-45"
           >
             Next
           </button>

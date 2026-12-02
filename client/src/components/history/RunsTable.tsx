@@ -52,7 +52,7 @@ export function RunsTable({
       <button
         type="button"
         onClick={() => onSortChange(field)}
-        className={`inline-flex items-center gap-0.5 rounded text-xs font-semibold uppercase tracking-wider hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+        className={`inline-flex items-center gap-0.5 rounded text-xs font-semibold uppercase tracking-wider hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
           alignRight ? 'ml-auto' : ''
         } ${active ? 'text-slate-900' : 'text-slate-500'}`}
       >
@@ -110,7 +110,7 @@ export function RunsTable({
                 <td className="px-4 py-3.5">
                   <Link
                     to={`/runs/${encodeURIComponent(run.id)}`}
-                    className="font-semibold text-slate-900 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    className="font-semibold text-slate-900 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                   >
                     {run.invoice_number_norm ?? run.file_name}
                   </Link>

@@ -103,7 +103,7 @@ export function StageTimeline({
               <button
                 type="button"
                 onClick={onReconnect}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-0.5 font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
                 Reconnect
               </button>
@@ -176,7 +176,7 @@ export function StageTimeline({
                     setSelectedStage((prev) => (prev === stageName ? null : stageName))
                   }
                   aria-expanded={selectedStage === stageName}
-                  className="mt-2.5 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  className="mt-2.5 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
                 >
                   {selectedStage === stageName ? 'Hide details' : 'Step details'}
                 </button>
@@ -204,7 +204,7 @@ export function StageTimeline({
             <button
               type="button"
               onClick={() => setSelectedStage(null)}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               Close
             </button>
@@ -221,7 +221,7 @@ export function StageTimeline({
               type="button"
               aria-expanded={showRawLogs}
               onClick={() => setShowRawLogs((prev) => !prev)}
-              className="rounded text-[13px] font-medium text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="rounded text-[13px] font-medium text-sky-700 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               {showRawLogs ? 'Hide technical payload' : 'View technical payload'}
             </button>
